@@ -1,0 +1,245 @@
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
+export type SlotFilters = {
+  area: string;
+  date?: string;
+  after?: string;
+  doctorName?: string;
+  specialty?: string;
+};
+
+export type Slot = {
+  slotId: string;
+  doctorName: string;
+  specialty: string;
+  clinicName: string;
+  area: string;
+  startsAt: string;
+};
+
+export type BookingRequest = {
+  slotId: string;
+  requestId: string;
+  patientId: string;
+};
+
+export type Booking = Slot & {
+  status: "confirmed";
+  reference: string;
+};
+
+export type BookingResult =
+  | { kind: "confirmed"; created: boolean; booking: Booking }
+  | { kind: "slot_unavailable" }
+  | { kind: "request_id_conflict" };
+
+type SlotRow = {
+  slot_id: string;
+  doctor_name: string;
+  specialty: string;
+  clinic_name: string;
+  area: string;
+  starts_at: string;
+};
+
+type BookingRow = SlotRow & {
+  reference: string;
+  patient_id: string;
+  request_id: string;
+};
+
+function toSlot(row: SlotRow): Slot {
+  return {
+    slotId: row.slot_id,
+    doctorName: row.doctor_name,
+    specialty: row.specialty,
+    clinicName: row.clinic_name,
+    area: row.area,
+    startsAt: row.starts_at
+  };
+}
+
+function toBooking(row: BookingRow): Booking {
+  return { status: "confirmed", reference: row.reference, ...toSlot(row) };
+}
+
+function pakistanTimestamp(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "00";
+  return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}:${value("second")}+05:00`;
+}
+
+function pakistanDate(date: Date, offsetDays = 0): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "00";
+  const midnightUtc = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")) + offsetDays);
+  const calendarDate = new Date(midnightUtc);
+  return `${calendarDate.getUTCFullYear()}-${String(calendarDate.getUTCMonth() + 1).padStart(2, "0")}-${String(calendarDate.getUTCDate()).padStart(2, "0")}`;
+}
+
+export class BookingStore {
+  private readonly database: DatabaseSync;
+  private readonly now: () => Date;
+
+  constructor(databasePath: string, now: () => Date = () => new Date()) {
+    if (databasePath !== ":memory:") {
+      mkdirSync(dirname(databasePath), { recursive: true });
+    }
+    this.database = new DatabaseSync(databasePath);
+    this.now = now;
+    this.database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    this.initialize();
+  }
+
+  close() {
+    this.database.close();
+  }
+
+  listSlots(filters: SlotFilters): Slot[] {
+    const clauses = ["s.area_key = ?", "s.starts_at > ?", "b.slot_id IS NULL"];
+    const parameters: string[] = [normalize(filters.area), pakistanTimestamp(this.now())];
+
+    if (filters.date) {
+      clauses.push("substr(s.starts_at, 1, 10) = ?");
+      parameters.push(filters.date);
+    }
+    if (filters.after) {
+      clauses.push("substr(s.starts_at, 12, 5) >= ?");
+      parameters.push(filters.after);
+    }
+    if (filters.doctorName) {
+      clauses.push("lower(s.doctor_name) LIKE ?");
+      parameters.push(`%${filters.doctorName.trim().toLowerCase()}%`);
+    }
+    if (filters.specialty) {
+      clauses.push("s.specialty_key = ?");
+      parameters.push(normalize(filters.specialty));
+    }
+
+    const statement = this.database.prepare(`
+      SELECT s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
+      FROM slots s
+      LEFT JOIN bookings b ON b.slot_id = s.slot_id
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY s.starts_at ASC
+    `);
+    return (statement.all(...parameters) as unknown as SlotRow[]).map(toSlot);
+  }
+
+  book(request: BookingRequest): BookingResult {
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const existing = this.findBookingByRequest(request.patientId, request.requestId);
+      if (existing) {
+        this.database.exec("COMMIT");
+        return existing.slot_id === request.slotId
+          ? { kind: "confirmed", created: false, booking: toBooking(existing) }
+          : { kind: "request_id_conflict" };
+      }
+
+      const slot = this.findSlot(request.slotId);
+      if (!slot || slot.starts_at <= pakistanTimestamp(this.now()) || this.isReserved(request.slotId)) {
+        this.database.exec("COMMIT");
+        return { kind: "slot_unavailable" };
+      }
+
+      const reference = `MC-DEMO-${String(this.nextBookingNumber()).padStart(4, "0")}`;
+      this.database
+        .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference) VALUES (?, ?, ?, ?)")
+        .run(request.slotId, request.patientId, request.requestId, reference);
+      this.database.exec("COMMIT");
+      return { kind: "confirmed", created: true, booking: { status: "confirmed", reference, ...toSlot(slot) } };
+    } catch (error) {
+      try {
+        this.database.exec("ROLLBACK");
+      } catch {
+        // The transaction may already have been closed before the error.
+      }
+      throw error;
+    }
+  }
+
+  private initialize() {
+    this.database.exec(`
+      CREATE TABLE IF NOT EXISTS slots (
+        slot_id TEXT PRIMARY KEY,
+        doctor_name TEXT NOT NULL,
+        specialty TEXT NOT NULL,
+        specialty_key TEXT NOT NULL,
+        clinic_name TEXT NOT NULL,
+        area TEXT NOT NULL,
+        area_key TEXT NOT NULL,
+        starts_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS bookings (
+        slot_id TEXT PRIMARY KEY REFERENCES slots(slot_id),
+        patient_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        reference TEXT NOT NULL UNIQUE,
+        UNIQUE(patient_id, request_id)
+      );
+    `);
+    const seed = this.database.prepare(`
+      INSERT OR IGNORE INTO slots (slot_id, doctor_name, specialty, specialty_key, clinic_name, area, area_key, starts_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const slots = Array.from({ length: 8 }, (_, offsetDays) => pakistanDate(this.now(), offsetDays)).flatMap((date) => [
+      [`slot-${date.replaceAll("-", "")}-01`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T17:30:00+05:00`],
+      [`slot-${date.replaceAll("-", "")}-02`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T18:00:00+05:00`],
+      [`slot-${date.replaceAll("-", "")}-03`, "Dr. Bilal Example", "Dermatologist", "dermatologist", "Fictional Health Centre", "Gulberg", "gulberg", `${date}T18:15:00+05:00`]
+    ]);
+    for (const slot of slots) seed.run(...slot);
+  }
+
+  private findBookingByRequest(patientId: string, requestId: string): BookingRow | undefined {
+    return this.database
+      .prepare(`
+        SELECT b.reference, b.patient_id, b.request_id, s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
+        FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
+        WHERE b.patient_id = ? AND b.request_id = ?
+      `)
+      .get(patientId, requestId) as unknown as BookingRow | undefined;
+  }
+
+  private findSlot(slotId: string): SlotRow | undefined {
+    return this.database
+      .prepare("SELECT slot_id, doctor_name, specialty, clinic_name, area, starts_at FROM slots WHERE slot_id = ?")
+      .get(slotId) as unknown as SlotRow | undefined;
+  }
+
+  private isReserved(slotId: string): boolean {
+    return Boolean(this.database.prepare("SELECT 1 FROM bookings WHERE slot_id = ?").get(slotId));
+  }
+
+  private nextBookingNumber(): number {
+    const row = this.database.prepare("SELECT count(*) AS total FROM bookings").get() as { total: number };
+    return row.total + 1;
+  }
+}
+
+function normalize(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+let singleton: BookingStore | undefined;
+
+export function getBookingStore() {
+  singleton ??= new BookingStore(process.env.MEDICORE_DATABASE_PATH ?? `${process.cwd()}/data/medicore-demo.sqlite`);
+  return singleton;
+}
