@@ -7,3 +7,13 @@
 - Never commit credentials, .env.local, real patient records, or runtime database files. Commit safe example settings, schema, and fictional seed data. Hosting and external accounts are separate milestones.
 - Verify the entry points actually touched and report the tests, outcomes, and limits. Reserve 'confirmed' for a saved booking. Call out simulated AI, unrun tests and unverified infrastructure.
 - Update docs/CURRENT_STATE.md after a verified milestone or a founder decision. Record the commit or PR and the single next action.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
