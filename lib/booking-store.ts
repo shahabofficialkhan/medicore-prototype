@@ -112,6 +112,7 @@ export class BookingStore {
   }
 
   listSlots(filters: SlotFilters): Slot[] {
+    this.ensureScheduleWindow();
     const clauses = ["s.area_key = ?", "s.starts_at > ?", "b.slot_id IS NULL"];
     const parameters: string[] = [normalize(filters.area), pakistanTimestamp(this.now())];
 
@@ -145,6 +146,7 @@ export class BookingStore {
   book(request: BookingRequest): BookingResult {
     this.database.exec("BEGIN IMMEDIATE");
     try {
+      this.ensureScheduleWindow();
       const existing = this.findBookingByRequest(request.patientId, request.requestId);
       if (existing) {
         this.database.exec("COMMIT");
@@ -195,6 +197,10 @@ export class BookingStore {
         UNIQUE(patient_id, request_id)
       );
     `);
+    this.ensureScheduleWindow();
+  }
+
+  private ensureScheduleWindow() {
     const seed = this.database.prepare(`
       INSERT OR IGNORE INTO slots (slot_id, doctor_name, specialty, specialty_key, clinic_name, area, area_key, starts_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)

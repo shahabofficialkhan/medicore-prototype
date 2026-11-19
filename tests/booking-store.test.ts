@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { BookingStore } from "../lib/booking-store.ts";
+import { validateSlotFilters } from "../lib/slot-filters.ts";
 
 function withStore(run: (store: BookingStore, setNow: (next: Date) => void) => void | Promise<void>) {
   const directory = mkdtempSync(join(tmpdir(), "medicore-booking-test-"));
@@ -72,5 +73,37 @@ test("replays a saved booking after its slot has started", async () => {
     if (replay.kind !== "confirmed") return;
     assert.equal(replay.created, false);
     assert.equal(replay.booking.reference, created.booking.reference);
+  });
+});
+
+test("validates impossible date and time filters while allowing an empty valid search", async () => {
+  assert.equal(validateSlotFilters(new URLSearchParams("area=johar-town&date=2030-02-29")).error, "date must be a real calendar date using YYYY-MM-DD.");
+  assert.equal(validateSlotFilters(new URLSearchParams("area=johar-town&date=2030-06-01&after=24:00")).error, "after must use a valid 24-hour HH:MM time.");
+
+  await withStore((store) => {
+    const validation = validateSlotFilters(new URLSearchParams("area=Johar%20Town&date=2030-06-01&after=17:00&specialty=dermatologist"));
+    assert.equal(validation.ok, true);
+    if (!validation.ok) return;
+    assert.deepEqual(store.listSlots(validation.filters), []);
+  });
+});
+
+test("replenishes the rolling schedule without restarting or resetting reservations", async () => {
+  await withStore((store, setNow) => {
+    const request = { slotId: "slot-20300601-01", requestId: "req-rolling", patientId: "patient-rolling" };
+    const created = store.book(request);
+    assert.equal(created.kind, "confirmed");
+    if (created.kind !== "confirmed") return;
+
+    setNow(new Date("2030-06-10T09:00:00+05:00"));
+    const futureSlots = store.listSlots({ area: "Johar Town", date: "2030-06-10", after: "17:00", specialty: "general physician" });
+    assert.deepEqual(futureSlots.map((slot) => slot.slotId), ["slot-20300610-01", "slot-20300610-02"]);
+
+    const replay = store.book(request);
+    assert.equal(replay.kind, "confirmed");
+    if (replay.kind !== "confirmed") return;
+    assert.equal(replay.created, false);
+    assert.equal(replay.booking.reference, created.booking.reference);
+    assert.deepEqual(store.listSlots({ area: "Johar Town", date: "2030-06-10", after: "17:00" }), futureSlots);
   });
 });
