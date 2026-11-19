@@ -4,9 +4,16 @@
   background: #f4f8fc;
   color: #11243a;
   --blue: #175a95;
+  --blue-hover: #104778;
   --muted: #435e75;
   --line: #dae5ef;
   --white: #fff;
+  --green-bg: #edf9f3;
+  --green-border: #a3d5c2;
+  --green-text: #1b654c;
+  --amber-bg: #fffaf0;
+  --amber-border: #fed7aa;
+  --amber-text: #7c2d12;
 }
 
 * { box-sizing: border-box; }
@@ -94,10 +101,12 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 label { display: block; margin-bottom: 6px; font-size: .88rem; font-weight: 700; }
 label span { color: var(--muted); font-weight: 400; }
 input, select { display: block; width: 100%; min-width: 0; min-height: 44px; border: 1px solid #c1d3e1; border-radius: 9px; padding: 8px 10px; background: #fbfdff; color: inherit; }
-.primary, .book-action { min-height: 44px; padding: 9px 14px; border-radius: 9px; font-weight: 700; }
+
+.primary, .book-action { min-height: 44px; padding: 9px 14px; border-radius: 9px; font-weight: 700; text-align: center; }
 .primary { border: 1px solid var(--blue); background: var(--blue); color: var(--white); }
-.primary:hover:not(:disabled) { background: #104778; }
+.primary:hover:not(:disabled) { background: var(--blue-hover); }
 .search-action { width: 100%; }
+
 .sample { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
 .text-button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--blue); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .sample p { margin: 0 0 5px; color: var(--muted); font-size: .82rem; line-height: 1.45; }
@@ -105,31 +114,89 @@ input, select { display: block; width: 100%; min-width: 0; min-height: 44px; bor
 .results-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 16px; }
 .time-zone { color: var(--muted); font-size: .8rem; white-space: nowrap; }
 .empty-state { margin: 0; padding: 25px 16px; border: 1px dashed #c1d3e1; border-radius: 11px; background: #f7faff; color: var(--muted); text-align: center; line-height: 1.5; }
+
 .slot-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.slot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; }
+.slot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--white); transition: border-color .15s ease; }
 .slot h3, .confirmation h3 { margin: 0; font-size: 1rem; line-height: 1.3; }
 .slot p, .confirmation p { margin: 5px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.45; }
 .slot .slot-time { color: #164d7b; font-weight: 700; }
+.slot-pending-label { color: #c2410c; font-size: .8rem; font-weight: 700; }
+
+.slot-unresolved {
+  border-color: var(--amber-border);
+  background: #fffdf9;
+}
+
 .book-action { flex-shrink: 0; border: 1px solid #a8c8e2; background: #edf6fd; color: #124c7d; }
 .book-action:hover:not(:disabled) { background: #dceefd; }
-.confirmation, .notice { margin: 0 0 12px; padding: 14px; border-radius: 10px; line-height: 1.5; }
-.confirmation { border: 1px solid #a3d5c2; background: #edf9f3; color: #1b654c; }
+.retry-slot-action { border-color: #f97316; background: #fff7ed; color: #c2410c; }
+.retry-slot-action:hover:not(:disabled) { background: #ffedd5; }
+
+.confirmation, .notice, .unresolved-banner { margin: 0 0 14px; padding: 14px 16px; border-radius: 11px; line-height: 1.5; }
+.confirmation { border: 1px solid var(--green-border); background: var(--green-bg); color: var(--green-text); }
 .confirmation .reference { margin-top: 10px; color: #185b44; }
 .reference strong { margin-left: 3px; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; }
+
+.previous-confirmation {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  opacity: .9;
+}
+.previous-confirmation .reference { color: #475569; }
+.previous-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: .74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.unresolved-banner {
+  border: 1px solid var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--amber-text);
+}
+.unresolved-banner h3 { margin: 0 0 6px; font-size: .98rem; color: #9a3412; }
+.unresolved-banner p { margin: 0 0 12px; font-size: .88rem; color: #9a3412; }
+.unresolved-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.retry-action { min-height: 40px; padding: 8px 14px; }
+.discard-action {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: var(--white);
+  color: #3f3f46;
+  font-size: .88rem;
+  font-weight: 600;
+}
+.discard-action:hover:not(:disabled) { background: #f4f4f5; }
+
 .notice { border: 1px solid #eecf9f; background: #fff7e9; color: #634315; }
-.retry-action { margin-bottom: 12px; }
-.booking-status { color: var(--muted); line-height: 1.5; }
+.action-row { margin-bottom: 14px; }
+.refresh-action { min-height: 40px; padding: 8px 16px; }
+
+.booking-status { margin: 0 0 14px; color: var(--muted); font-size: .92rem; line-height: 1.5; font-weight: 600; }
 .site-footer { margin-top: 32px; padding: 18px 0 26px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; line-height: 1.5; }
 
 @media (max-width: 760px) {
   .shell { width: min(100% - 32px, 560px); }
   .site-header { min-height: 64px; }
   .hero { padding: 36px 0 25px; }
-  .booking-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .booking-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .panel { padding: 18px; }
 }
 
-@media (max-width: 380px) {
-  .slot { flex-direction: column; align-items: stretch; }
+@media (max-width: 540px) {
+  .slot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .book-action { width: 100%; min-height: 44px; }
+  .unresolved-actions { flex-direction: column; }
+  .unresolved-actions button { width: 100%; min-height: 44px; }
   .site-footer { flex-direction: column; align-items: start; }
 }

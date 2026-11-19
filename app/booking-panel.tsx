@@ -12,8 +12,24 @@ type Slot = {
 };
 
 type Booking = Slot & { status: "confirmed"; reference: string };
-type Filters = { area: string; date: string; after: string; specialty: string; doctorName: string };
-type BookingAttempt = { slotId: string; patientId: string; requestId: string };
+
+type Filters = {
+  area: string;
+  date: string;
+  after: string;
+  specialty: string;
+  doctorName: string;
+};
+
+type BookingAttempt = {
+  slotId: string;
+  patientId: string;
+  requestId: string;
+  doctorName?: string;
+  startsAt?: string;
+  clinicName?: string;
+  specialty?: string;
+};
 
 class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -25,12 +41,19 @@ const initialFilters: Filters = { area: "johar-town", date: "", after: "", speci
 const sampleFilters: Filters = { ...initialFilters, after: "17:00", specialty: "general-physician" };
 const confirmationKey = "medicore-demo-confirmation";
 const attemptKey = "medicore-demo-booking-attempt";
+const searchKey = "medicore-demo-last-search";
 
 const dateFormatter = new Intl.DateTimeFormat("en-PK", {
-  timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short"
+  timeZone: "Asia/Karachi",
+  weekday: "short",
+  day: "numeric",
+  month: "short"
 });
 const timeFormatter = new Intl.DateTimeFormat("en-PK", {
-  timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit", hour12: true
+  timeZone: "Asia/Karachi",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true
 });
 
 function formatSlotTime(startsAt: string) {
@@ -41,7 +64,7 @@ function formatSlotTime(startsAt: string) {
 function readSession<T>(key: string): T | null {
   try {
     const value = sessionStorage.getItem(key);
-    return value ? JSON.parse(value) as T : null;
+    return value ? (JSON.parse(value) as T) : null;
   } catch {
     return null;
   }
@@ -52,7 +75,7 @@ function writeSession(key: string, value: unknown) {
     if (value == null) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // The current page can keep working when session storage is unavailable.
+    // Session storage may be unavailable in restricted environments.
   }
 }
 
@@ -63,22 +86,37 @@ async function readResponse<T>(response: Response): Promise<T> {
 }
 
 export function BookingPanel() {
-  const [filters, setFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState<Filters>(initialFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [busy, setBusy] = useState<"search" | "book" | null>(null);
+  const [pendingSlotId, setPendingSlotId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [retrySlotId, setRetrySlotId] = useState<string | null>(null);
+  const [unresolvedAttempt, setUnresolvedAttempt] = useState<BookingAttempt | null>(null);
+  const [conflictEmpty, setConflictEmpty] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [sampleApplied, setSampleApplied] = useState(false);
+
   const activeRequest = useRef(false);
   const lastSearch = useRef<Filters | null>(null);
-  const lastAttempt = useRef<BookingAttempt | null>(null);
-  const confirmation = useRef<HTMLHeadingElement>(null);
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  const unresolvedHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    setBooking(readSession<Booking>(confirmationKey));
-    lastAttempt.current = readSession<BookingAttempt>(attemptKey);
-    setRetrySlotId(lastAttempt.current?.slotId ?? null);
+    const savedBooking = readSession<Booking>(confirmationKey);
+    if (savedBooking) setBooking(savedBooking);
+
+    const savedSearch = readSession<Filters>(searchKey);
+    if (savedSearch) {
+      lastSearch.current = savedSearch;
+      setFilters(savedSearch);
+    }
+
+    const savedAttempt = readSession<BookingAttempt>(attemptKey);
+    if (savedAttempt) {
+      setUnresolvedAttempt(savedAttempt);
+      setNotice("You have an unconfirmed booking attempt. Select Retry booking to verify its status.");
+    }
   }, []);
 
   function updateFilter(name: keyof Filters, value: string) {
@@ -86,15 +124,17 @@ export function BookingPanel() {
     setSampleApplied(false);
   }
 
-  async function fetchSlots(search: Filters) {
+  async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
     const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(search)) {
+    for (const [name, value] of Object.entries(searchFilters)) {
       if (value.trim()) query.set(name, value.trim());
     }
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[] }>(response);
     setSlots(data.slots);
-    lastSearch.current = search;
+    lastSearch.current = searchFilters;
+    writeSession(searchKey, searchFilters);
+    return data.slots;
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
@@ -104,6 +144,8 @@ export function BookingPanel() {
     setBusy("search");
     setSlots(null);
     setNotice("");
+    setConflictEmpty(false);
+    setRefreshFailed(false);
     try {
       await fetchSlots(filters);
     } catch (error) {
@@ -114,57 +156,125 @@ export function BookingPanel() {
     }
   }
 
-  async function book(slotId: string) {
+  async function book(slotId: string, isRetry = false) {
     if (activeRequest.current) return;
+
+    // Requirement 2: Protect unresolved attempt from being silently replaced by a different slot selection.
+    if (unresolvedAttempt && unresolvedAttempt.slotId !== slotId && !isRetry) {
+      setNotice(
+        `You have an unconfirmed booking attempt for ${
+          unresolvedAttempt.doctorName ? unresolvedAttempt.doctorName : "an earlier appointment"
+        }. Select Retry booking to check its status, or discard it to choose another slot.`
+      );
+      requestAnimationFrame(() => unresolvedHeading.current?.focus());
+      return;
+    }
+
     activeRequest.current = true;
     setBusy("book");
+    setPendingSlotId(slotId);
     setNotice("");
-    setRetrySlotId(null);
+    setConflictEmpty(false);
+    setRefreshFailed(false);
+
+    let attempt = unresolvedAttempt && (unresolvedAttempt.slotId === slotId || isRetry)
+      ? unresolvedAttempt
+      : null;
+
+    if (!attempt) {
+      const selectedSlot = slots?.find((s) => s.slotId === slotId);
+      attempt = {
+        slotId,
+        patientId: "demo-patient-browser",
+        requestId: crypto.randomUUID(),
+        doctorName: selectedSlot?.doctorName,
+        startsAt: selectedSlot?.startsAt,
+        clinicName: selectedSlot?.clinicName,
+        specialty: selectedSlot?.specialty
+      };
+      // Keep attempt in session storage so mid-flight drop is saved
+      writeSession(attemptKey, attempt);
+    }
 
     try {
-      let attempt = lastAttempt.current;
-      if (attempt?.slotId !== slotId) {
-        attempt = { slotId, requestId: crypto.randomUUID(), patientId: "demo-patient-browser" };
-        lastAttempt.current = attempt;
-        writeSession(attemptKey, attempt);
-      }
-
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(attempt)
+        body: JSON.stringify({
+          slotId: attempt.slotId,
+          requestId: attempt.requestId,
+          patientId: attempt.patientId
+        })
       });
+
       const saved = await readResponse<Booking>(response);
       if (saved.status !== "confirmed" || !saved.reference) {
         throw new Error("Unexpected booking response");
       }
+
       setBooking(saved);
       writeSession(confirmationKey, saved);
+      setUnresolvedAttempt(null);
       writeSession(attemptKey, null);
-      lastAttempt.current = null;
-      setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
-      requestAnimationFrame(() => confirmation.current?.focus());
+      setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
+      requestAnimationFrame(() => confirmationHeading.current?.focus());
     } catch (error) {
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
+        // Requirement 3: On SLOT_UNAVAILABLE, clear resolved attempt and refresh last search.
+        setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
-        lastAttempt.current = null;
-        setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
-        setNotice("That appointment was taken. Choose another available time.");
-        if (lastSearch.current) {
-          try {
-            await fetchSlots(lastSearch.current);
-          } catch {
-            setNotice("That appointment was taken. Search again to refresh available times.");
+        setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
+
+        const searchToRefresh = lastSearch.current ?? filters;
+        try {
+          const refreshedSlots = await fetchSlots(searchToRefresh);
+          if (refreshedSlots.length > 0) {
+            setNotice("That appointment was just taken by another patient. Choose another available time below.");
+            setConflictEmpty(false);
+          } else {
+            setConflictEmpty(true);
+            setNotice("That appointment was taken by another patient. No open appointments match your search. Try changing your filters.");
           }
+        } catch {
+          setRefreshFailed(true);
+          setNotice("That appointment was taken, but refreshing available slots failed. Search again to refresh available times.");
         }
       } else if (error instanceof ApiError && error.code === "REQUEST_ID_CONFLICT") {
+        setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
-        lastAttempt.current = null;
-        setNotice("This booking request expired. Choose the appointment again to continue.");
+        setNotice("This booking request expired. Choose an appointment again to continue.");
       } else {
-        setRetrySlotId(lastAttempt.current?.slotId ?? null);
-        setNotice("MediCore could not verify the booking. Retry to check its status.");
+        // Requirement 2: Uncertain error or lost response. Keep attempt saved across retries and same-tab refresh.
+        setUnresolvedAttempt(attempt);
+        writeSession(attemptKey, attempt);
+        setNotice("MediCore could not verify whether your booking was saved. Retry to check its status.");
+        requestAnimationFrame(() => unresolvedHeading.current?.focus());
       }
+    } finally {
+      activeRequest.current = false;
+      setBusy(null);
+      setPendingSlotId(null);
+    }
+  }
+
+  function discardAttempt() {
+    setUnresolvedAttempt(null);
+    writeSession(attemptKey, null);
+    setNotice("Previous booking attempt discarded. You can now select another appointment.");
+  }
+
+  async function retryLastSearch() {
+    if (activeRequest.current) return;
+    activeRequest.current = true;
+    setBusy("search");
+    setNotice("");
+    setConflictEmpty(false);
+    setRefreshFailed(false);
+    try {
+      await fetchSlots(lastSearch.current ?? filters);
+    } catch (error) {
+      setRefreshFailed(true);
+      setNotice(error instanceof ApiError ? error.message : "Search is temporarily unavailable. Try again.");
     } finally {
       activeRequest.current = false;
       setBusy(null);
@@ -206,11 +316,21 @@ export function BookingPanel() {
               <label htmlFor="doctor">Doctor name <span>(optional)</span></label>
               <input id="doctor" name="doctorName" type="text" value={filters.doctorName} onChange={(event) => updateFilter("doctorName", event.target.value)} />
             </div>
-            <button className="primary search-action" type="submit">{busy === "search" ? "Searching…" : "Search available slots"}</button>
+            <button className="primary search-action" type="submit">
+              {busy === "search" ? "Searching…" : "Search available slots"}
+            </button>
           </fieldset>
         </form>
         <div className="sample">
-          <button className="text-button" type="button" disabled={busy !== null} onClick={() => { setFilters(sampleFilters); setSampleApplied(true); }}>
+          <button
+            className="text-button"
+            type="button"
+            disabled={busy !== null}
+            onClick={() => {
+              setFilters(sampleFilters);
+              setSampleApplied(true);
+            }}
+          >
             Try a sample request
           </button>
           <p>Simulated intake · “General physician in Johar Town after 5 pm.”</p>
@@ -223,46 +343,130 @@ export function BookingPanel() {
           <h2 id="results-heading">Available slots</h2>
           <span className="time-zone">Pakistan time</span>
         </div>
+
+        {/* Requirement 4: Previous confirmation is clearly identifiable while a new request is pending */}
         {booking && (
-          <div className="confirmation">
-            <h3 ref={confirmation} tabIndex={-1}>Demo booking confirmed</h3>
+          <div className={`confirmation ${busy === "book" ? "previous-confirmation" : ""}`}>
+            {busy === "book" && (
+              <span className="previous-badge" aria-label="Previous booking status">
+                Previous confirmed booking
+              </span>
+            )}
+            <h3 ref={confirmationHeading} tabIndex={-1}>
+              {busy === "book" ? "Previous booking confirmed" : "Demo booking confirmed"}
+            </h3>
             <p>{booking.doctorName} · {booking.clinicName}</p>
             <p>{formatSlotTime(booking.startsAt)}</p>
             <p className="reference">Booking reference <strong>{booking.reference}</strong></p>
           </div>
         )}
-        {notice && <p role="alert" className="notice">{notice}</p>}
-        {retrySlotId && (
-          <button className="book-action retry-action" type="button" disabled={busy !== null} onClick={() => { void book(retrySlotId); }}>
-            Retry last booking
-          </button>
+
+        {/* Requirement 2: Unresolved booking attempt banner */}
+        {unresolvedAttempt && (
+          <div className="unresolved-banner" role="region" aria-labelledby="unresolved-heading">
+            <h3 id="unresolved-heading" ref={unresolvedHeading} tabIndex={-1}>
+              Unconfirmed booking attempt
+            </h3>
+            <p>
+              {unresolvedAttempt.doctorName
+                ? `An attempt to book ${unresolvedAttempt.doctorName} (${
+                    unresolvedAttempt.startsAt ? formatSlotTime(unresolvedAttempt.startsAt) : "selected slot"
+                  }) could not be verified.`
+                : "A recent booking attempt could not be verified."}{" "}
+              Select Retry booking to check if it was saved, or discard to choose another slot.
+            </p>
+            <div className="unresolved-actions">
+              <button
+                className="primary retry-action"
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void book(unresolvedAttempt.slotId, true)}
+              >
+                {busy === "book" && pendingSlotId === unresolvedAttempt.slotId ? "Checking status…" : "Retry booking"}
+              </button>
+              <button
+                className="discard-action"
+                type="button"
+                disabled={busy !== null}
+                onClick={discardAttempt}
+              >
+                Discard attempt
+              </button>
+            </div>
+          </div>
         )}
+
+        {notice && <p role="alert" className="notice">{notice}</p>}
+
+        {/* Requirement 3: When refreshing fails, offer clear way to search again */}
+        {refreshFailed && (
+          <div className="action-row">
+            <button className="primary refresh-action" type="button" disabled={busy !== null} onClick={() => void retryLastSearch()}>
+              Search again
+            </button>
+          </div>
+        )}
+
         <div role="status" aria-live="polite">
-          {busy === "search" ? <p className="empty-state">Looking for open appointments…</p> : null}
-          {busy === "book" ? <p className="booking-status">Checking availability and saving your booking…</p> : null}
-          {busy === null && slots === null && !notice && <p className="empty-state">Choose an area and search to see open appointments.</p>}
-          {busy === null && slots?.length === 0 && !notice && <p className="empty-state">No open appointments match your search. Try changing the date, time or specialty.</p>}
+          {busy === "search" && <p className="empty-state">Looking for open appointments…</p>}
+          {busy === "book" && (
+            <p className="booking-status">
+              Checking availability and saving your {booking ? "new " : ""}booking…
+            </p>
+          )}
+          {busy === null && slots === null && !notice && (
+            <p className="empty-state">Choose an area and search to see open appointments.</p>
+          )}
+          {/* Requirement 3: Clear empty state telling user to change filters when no slots remain */}
+          {busy === null && (slots?.length === 0 || conflictEmpty) && (
+            <p className="empty-state">
+              No open appointments match your search. Try changing the area, date, time or specialty.
+            </p>
+          )}
         </div>
-        {slots && slots.length > 0 && (
+
+        {slots && slots.length > 0 && !conflictEmpty && (
           <ul className="slot-list">
-            {slots.map((slot) => (
-              <li className="slot" key={slot.slotId}>
-                <div>
-                  <h3>{slot.doctorName}</h3>
-                  <p>{slot.specialty} · {slot.clinicName} · {slot.area}</p>
-                  <p className="slot-time"><time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time></p>
-                </div>
-                <button
-                  type="button"
-                  className="book-action"
-                  disabled={busy !== null}
-                  aria-label={`Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`}
-                  onClick={() => { void book(slot.slotId); }}
-                >
-                  Book slot
-                </button>
-              </li>
-            ))}
+            {slots.map((slot) => {
+              const isUnresolvedSlot = unresolvedAttempt?.slotId === slot.slotId;
+              const isBlockedByOtherAttempt = unresolvedAttempt != null && !isUnresolvedSlot;
+
+              return (
+                <li className={`slot ${isUnresolvedSlot ? "slot-unresolved" : ""}`} key={slot.slotId}>
+                  <div>
+                    <h3>{slot.doctorName}</h3>
+                    <p>{slot.specialty} · {slot.clinicName} · {slot.area}</p>
+                    <p className="slot-time">
+                      <time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time>
+                    </p>
+                    {isUnresolvedSlot && (
+                      <p className="slot-pending-label">Verification pending for this slot</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className={`book-action ${isUnresolvedSlot ? "retry-slot-action" : ""}`}
+                    disabled={busy !== null}
+                    aria-label={
+                      isUnresolvedSlot
+                        ? `Retry unconfirmed booking with ${slot.doctorName}`
+                        : isBlockedByOtherAttempt
+                        ? `Resolve pending booking before choosing ${slot.doctorName}`
+                        : `Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`
+                    }
+                    onClick={() => {
+                      void book(slot.slotId, isUnresolvedSlot);
+                    }}
+                  >
+                    {busy === "book" && pendingSlotId === slot.slotId
+                      ? "Booking…"
+                      : isUnresolvedSlot
+                      ? "Retry this slot"
+                      : "Book slot"}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
