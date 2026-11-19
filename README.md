@@ -23,3 +23,16 @@ Use one private GitHub repository for the source and current decisions. Open it 
 4. For a Gemini web Gem, choose **Gems → New Gem**, name it **MediCore Review Engineer**, paste the reviewer instructions, then add AI_KNOWLEDGE.md and PROTOTYPE_REQUIREMENTS.md under Knowledge. Add API_CONTRACT.md for technical review. Paste file text if your file picker rejects the extension. Give the Gem the current PR diff or relevant files when asking for code review.
 
 Project setup docs: [Codex repository instructions](https://developers.openai.com/codex/guides/agents-md), [Antigravity projects](https://antigravity.google/docs/ide-getting-started), [Antigravity models](https://antigravity.google/docs/models), [Gemini Gems](https://support.google.com/gemini/answer/15146780?hl=en).
+
+## Local starter app
+
+Requires Node 24 or later. The current app is only the Milestone 1 landing screen; it contains no real patient data, live AI, or booking implementation.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). For a production check, run `npm run build`, then `npm start`.
+
+`npm ci` uses the committed lockfile. Copy `.env.example` only when a later feature needs local configuration; do not commit `.env.local`, credentials, or runtime SQLite files.
