@@ -65,7 +65,7 @@ function toBooking(row: BookingRow): Booking {
   return { status: "confirmed", reference: row.reference, ...toSlot(row) };
 }
 
-function pakistanNow(): string {
+function pakistanTimestamp(date: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Karachi",
     year: "numeric",
@@ -75,19 +75,34 @@ function pakistanNow(): string {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23"
-  }).formatToParts(new Date());
+  }).formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "00";
   return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}:${value("second")}+05:00`;
 }
 
+function pakistanDate(date: Date, offsetDays = 0): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "00";
+  const midnightUtc = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")) + offsetDays);
+  const calendarDate = new Date(midnightUtc);
+  return `${calendarDate.getUTCFullYear()}-${String(calendarDate.getUTCMonth() + 1).padStart(2, "0")}-${String(calendarDate.getUTCDate()).padStart(2, "0")}`;
+}
+
 export class BookingStore {
   private readonly database: DatabaseSync;
+  private readonly now: () => Date;
 
-  constructor(databasePath: string) {
+  constructor(databasePath: string, now: () => Date = () => new Date()) {
     if (databasePath !== ":memory:") {
       mkdirSync(dirname(databasePath), { recursive: true });
     }
     this.database = new DatabaseSync(databasePath);
+    this.now = now;
     this.database.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     this.initialize();
   }
@@ -98,7 +113,7 @@ export class BookingStore {
 
   listSlots(filters: SlotFilters): Slot[] {
     const clauses = ["s.area_key = ?", "s.starts_at > ?", "b.slot_id IS NULL"];
-    const parameters: string[] = [normalize(filters.area), pakistanNow()];
+    const parameters: string[] = [normalize(filters.area), pakistanTimestamp(this.now())];
 
     if (filters.date) {
       clauses.push("substr(s.starts_at, 1, 10) = ?");
@@ -139,7 +154,7 @@ export class BookingStore {
       }
 
       const slot = this.findSlot(request.slotId);
-      if (!slot || this.isReserved(request.slotId)) {
+      if (!slot || slot.starts_at <= pakistanTimestamp(this.now()) || this.isReserved(request.slotId)) {
         this.database.exec("COMMIT");
         return { kind: "slot_unavailable" };
       }
@@ -184,12 +199,11 @@ export class BookingStore {
       INSERT OR IGNORE INTO slots (slot_id, doctor_name, specialty, specialty_key, clinic_name, area, area_key, starts_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const slots = [
-      ["slot-01", "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", "2026-11-22T17:30:00+05:00"],
-      ["slot-02", "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", "2026-11-22T18:00:00+05:00"],
-      ["slot-03", "Dr. Bilal Example", "Dermatologist", "dermatologist", "Fictional Health Centre", "Gulberg", "gulberg", "2026-11-22T18:15:00+05:00"],
-      ["slot-past", "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", "2026-11-18T17:30:00+05:00"]
-    ];
+    const slots = Array.from({ length: 8 }, (_, offsetDays) => pakistanDate(this.now(), offsetDays)).flatMap((date) => [
+      [`slot-${date.replaceAll("-", "")}-01`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T17:30:00+05:00`],
+      [`slot-${date.replaceAll("-", "")}-02`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T18:00:00+05:00`],
+      [`slot-${date.replaceAll("-", "")}-03`, "Dr. Bilal Example", "Dermatologist", "dermatologist", "Fictional Health Centre", "Gulberg", "gulberg", `${date}T18:15:00+05:00`]
+    ]);
     for (const slot of slots) seed.run(...slot);
   }
 
