@@ -94,3 +94,35 @@ test("resolves relative dates and times correctly against PKT clock", () => {
   assert.equal(parseTime("evening"), "17:00");
   assert.equal(parseTime("morning"), "09:00");
 });
+
+test("clarifies an unsupported before-time request instead of treating it as after", () => {
+  const result = processIntake({ message: "General physician in Johar Town before 6pm" });
+  assert.equal(result.status, "clarify");
+  if (result.status !== "clarify") return;
+  assert.equal(result.missingField, "time");
+  assert.match(result.message, /after a time/i);
+});
+
+test("clarifies an invalid complete time token instead of truncating it", () => {
+  const result = processIntake({ message: "General physician in Johar Town after 25:30" });
+  assert.equal(result.status, "clarify");
+  if (result.status !== "clarify") return;
+  assert.equal(result.missingField, "time");
+  assert.match(result.message, /valid appointment time/i);
+});
+
+test("clarifies when more than one supported area is present", () => {
+  const result = processIntake({ message: "General physician in Johar Town or Gulberg" });
+  assert.equal(result.status, "clarify");
+  if (result.status !== "clarify") return;
+  assert.equal(result.missingField, "area");
+  assert.match(result.message, /choose one area/i);
+});
+
+test("routes straight and curly apostrophe breathing emergencies to handoff", () => {
+  for (const message of ["I can't breathe in Johar Town", "I can’t breathe in Johar Town"]) {
+    const result = processIntake({ message });
+    assert.equal(result.status, "handoff", `Expected handoff for ${message}`);
+    assert.equal("filters" in result, false);
+  }
+});

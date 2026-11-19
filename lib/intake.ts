@@ -65,6 +65,7 @@ export function getPKTTime(now: Date = new Date()): string {
 const CLINICAL_TRIGGERS = [
   /\b(?:chest pain|heart attack|angina)\b/i,
   /\b(?:shortness of breath|difficulty breathing|breathless)\b/i,
+  /\b(?:can(?:'|’)?t breathe|cannot breathe|can(?:'|’)?t catch (?:my )?breath)\b/i,
   /\b(?:severe pain|excruciating|unbearable pain)\b/i,
   /\b(?:stroke|numbness|paralysis|slurred speech)\b/i,
   /\b(?:heavy bleeding|hemorrhage|vomiting blood)\b/i,
@@ -80,19 +81,25 @@ export function isClinicalInquiry(message: string): boolean {
 }
 
 export function parseArea(text: string, preference?: string): string | undefined {
-  const lower = text.toLowerCase();
-  if (lower.includes("johar town") || lower.includes("johar-town") || lower.includes("johar")) {
-    return "johar-town";
-  }
-  if (lower.includes("gulberg")) {
-    return "gulberg";
-  }
+  const areas = parseAreas(text);
+  if (areas.length === 1) return areas[0];
+  if (areas.length > 1) return undefined;
   if (preference) {
     const prefLower = preference.toLowerCase().trim();
     if (prefLower === "johar-town" || prefLower.includes("johar")) return "johar-town";
     if (prefLower === "gulberg") return "gulberg";
   }
   return undefined;
+}
+
+export function parseAreas(text: string): string[] {
+  const lower = text.toLowerCase();
+  const areas: string[] = [];
+  if (lower.includes("johar town") || lower.includes("johar-town") || /\bjohar\b/.test(lower)) {
+    areas.push("johar-town");
+  }
+  if (/\bgulberg\b/.test(lower)) areas.push("gulberg");
+  return areas;
 }
 
 export function parseSpecialty(text: string): string | undefined {
@@ -158,33 +165,43 @@ export function parseRelativeDate(text: string, now: Date = new Date()): string 
   return undefined;
 }
 
-export function parseTime(text: string): string | undefined {
-  // 12-hour with am/pm: "after 5 p.m.", "5pm", "5:30 pm", "17:00"
-  const timeRegex = /(?:after\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|p\.m\.|a\.m\.)/i;
-  const match = timeRegex.exec(text);
-  if (match) {
-    let hour = parseInt(match[1], 10);
-    const minute = match[2] ? parseInt(match[2], 10) : 0;
-    const isPm = match[3].toLowerCase().startsWith("p");
+type TimeParse = { time?: string; issue?: "unsupported_direction" | "invalid_time" };
 
-    if (isPm && hour < 12) hour += 12;
-    if (!isPm && hour === 12) hour = 0;
-
-    return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+function parseSchedulingTime(text: string): TimeParse {
+  if (/\bbefore\s+(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|\d{1,2}:\d{2})\b/i.test(text)) {
+    return { issue: "unsupported_direction" };
   }
 
-  // 24-hour time "17:00"
-  const militaryMatch = /(?:after\s+)?([01]?\d|2[0-3]):([0-5]\d)/.exec(text);
+  // Match complete tokens so `25:30` is not shortened to `5:30`.
+  const twelveHourMatch = /\b(?:after\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i.exec(text);
+  if (twelveHourMatch) {
+    let hour = Number(twelveHourMatch[1]);
+    const minute = twelveHourMatch[2] ? Number(twelveHourMatch[2]) : 0;
+    if (hour < 1 || hour > 12 || minute > 59) return { issue: "invalid_time" };
+    const isPm = twelveHourMatch[3].toLowerCase().startsWith("p");
+    if (isPm && hour < 12) hour += 12;
+    if (!isPm && hour === 12) hour = 0;
+    return { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
+  }
+
+  const militaryMatch = /\b(?:after\s+)?(\d{1,2}):(\d{2})\b/.exec(text);
   if (militaryMatch) {
-    return `${militaryMatch[1].padStart(2, "0")}:${militaryMatch[2]}`;
+    const hour = Number(militaryMatch[1]);
+    const minute = Number(militaryMatch[2]);
+    if (hour > 23 || minute > 59) return { issue: "invalid_time" };
+    return { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
   }
 
   const lower = text.toLowerCase();
-  if (lower.includes("morning")) return "09:00";
-  if (lower.includes("afternoon")) return "14:00";
-  if (lower.includes("evening") || lower.includes("tonight")) return "17:00";
+  if (lower.includes("morning")) return { time: "09:00" };
+  if (lower.includes("afternoon")) return { time: "14:00" };
+  if (lower.includes("evening") || lower.includes("tonight")) return { time: "17:00" };
 
-  return undefined;
+  return {};
+}
+
+export function parseTime(text: string): string | undefined {
+  return parseSchedulingTime(text).time;
 }
 
 export function processIntake(request: IntakeRequest, now: Date = new Date()): IntakeResponse {
@@ -226,11 +243,39 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
   }
 
   // Extract scheduling parameters
+  const explicitAreas = parseAreas(message);
+  if (explicitAreas.length > 1) {
+    return {
+      status: "clarify",
+      mode: "simulated",
+      missingField: "area",
+      message: "Please choose one area to search: Johar Town or Gulberg."
+    };
+  }
+
+  const parsedTime = parseSchedulingTime(message);
+  if (parsedTime.issue === "unsupported_direction") {
+    return {
+      status: "clarify",
+      mode: "simulated",
+      missingField: "time",
+      message: "MediCore can search for appointments after a time. Choose a time after which you are available, or use manual search below."
+    };
+  }
+  if (parsedTime.issue === "invalid_time") {
+    return {
+      status: "clarify",
+      mode: "simulated",
+      missingField: "time",
+      message: "Please enter a valid appointment time, for example after 5 p.m., or use manual search below."
+    };
+  }
+
   const area = parseArea(message, request.areaPreference);
   const specialty = parseSpecialty(message);
   const doctorName = parseDoctor(message);
   const date = parseRelativeDate(message, now);
-  const after = parseTime(message);
+  const after = parsedTime.time;
 
   // If no scheduling parameters at all could be found, fallback to manual search
   if (!area && !specialty && !doctorName && !date && !after) {
