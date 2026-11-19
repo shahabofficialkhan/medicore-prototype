@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
   slotId: string;
@@ -89,13 +90,17 @@ export function BookingPanel() {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [busy, setBusy] = useState<"search" | "book" | null>(null);
+  const [busy, setBusy] = useState<"search" | "book" | "intake" | null>(null);
   const [pendingSlotId, setPendingSlotId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [unresolvedAttempt, setUnresolvedAttempt] = useState<BookingAttempt | null>(null);
   const [conflictEmpty, setConflictEmpty] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [sampleApplied, setSampleApplied] = useState(false);
+
+  // AI Intake State
+  const [intakeMessage, setIntakeMessage] = useState("");
+  const [intakeResult, setIntakeResult] = useState<IntakeResponse | null>(null);
 
   const activeRequest = useRef(false);
   const lastSearch = useRef<Filters | null>(null);
@@ -156,10 +161,67 @@ export function BookingPanel() {
     }
   }
 
+  async function runIntake(messageOverride?: string) {
+    const text = (messageOverride ?? intakeMessage).trim();
+    if (!text || activeRequest.current) return;
+
+    activeRequest.current = true;
+    setBusy("intake");
+    setNotice("");
+    setIntakeResult(null);
+    setConflictEmpty(false);
+    setRefreshFailed(false);
+
+    try {
+      const response = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Intake service error");
+      }
+
+      const result = (await response.json()) as IntakeResponse;
+      setIntakeResult(result);
+
+      if (result.status === "ready") {
+        const nextFilters: Filters = {
+          area: result.filters.area,
+          date: result.filters.date ?? "",
+          after: result.filters.after ?? "",
+          specialty: result.filters.specialty ?? "",
+          doctorName: result.filters.doctorName ?? ""
+        };
+        setFilters(nextFilters);
+        await fetchSlots(nextFilters);
+      } else if (result.status === "clarify") {
+        setNotice(result.message);
+      } else if (result.status === "handoff") {
+        setNotice(result.message);
+      } else if (result.status === "manual_search") {
+        setNotice(result.message);
+      }
+    } catch {
+      setIntakeResult({
+        status: "manual_search",
+        mode: "simulated",
+        message: "AI scheduling intake is currently unavailable. Choose your area and time below to search manually."
+      });
+      setNotice("AI scheduling intake is currently unavailable. Use manual search below.");
+    } finally {
+      activeRequest.current = false;
+      setBusy(null);
+    }
+  }
+
   async function book(slotId: string, isRetry = false) {
     if (activeRequest.current) return;
 
-    // Requirement 2: Protect unresolved attempt from being silently replaced by a different slot selection.
+    // Requirement: Protect unresolved attempt from being silently replaced by a different slot selection.
     if (unresolvedAttempt && unresolvedAttempt.slotId !== slotId && !isRetry) {
       setNotice(
         `You have an unconfirmed booking attempt for ${
@@ -192,7 +254,6 @@ export function BookingPanel() {
         clinicName: selectedSlot?.clinicName,
         specialty: selectedSlot?.specialty
       };
-      // Keep attempt in session storage so mid-flight drop is saved
       writeSession(attemptKey, attempt);
     }
 
@@ -220,7 +281,6 @@ export function BookingPanel() {
       requestAnimationFrame(() => confirmationHeading.current?.focus());
     } catch (error) {
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
-        // Requirement 3: On SLOT_UNAVAILABLE, clear resolved attempt and refresh last search.
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
         setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
@@ -244,7 +304,6 @@ export function BookingPanel() {
         writeSession(attemptKey, null);
         setNotice("This booking request expired. Choose an appointment again to continue.");
       } else {
-        // Requirement 2: Uncertain error or lost response. Keep attempt saved across retries and same-tab refresh.
         setUnresolvedAttempt(attempt);
         writeSession(attemptKey, attempt);
         setNotice("MediCore could not verify whether your booking was saved. Retry to check its status.");
@@ -285,6 +344,162 @@ export function BookingPanel() {
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
+
+        {/* Natural Language AI Intake Section */}
+        <div className="intake-section">
+          <div className="intake-header">
+            <label htmlFor="intake-prompt">
+              <strong>Smart intake</strong> <span>(AI assistance)</span>
+            </label>
+            <span className="ai-mode-badge" title="Intake interpretations use fictional Lahore clinic rules and PKT clock">
+              Simulated AI · PKT clock
+            </span>
+          </div>
+
+          <div className="intake-input-row">
+            <input
+              id="intake-prompt"
+              type="text"
+              value={intakeMessage}
+              disabled={busy !== null}
+              onChange={(e) => setIntakeMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void runIntake();
+                }
+              }}
+              placeholder="e.g. General physician near Johar Town today after 5 p.m."
+            />
+            <button
+              type="button"
+              className="primary intake-action"
+              disabled={busy !== null || !intakeMessage.trim()}
+              onClick={() => void runIntake()}
+            >
+              {busy === "intake" ? "Interpreting…" : "Interpret"}
+            </button>
+          </div>
+
+          {busy === "intake" && (
+            <p className="intake-loading-text" role="status">
+              Interpreting scheduling preferences and resolving PKT clock…
+            </p>
+          )}
+
+          {/* Quick intake test chips */}
+          <div className="intake-chips">
+            <span className="chips-label">Examples:</span>
+            <button
+              type="button"
+              className="prompt-chip"
+              disabled={busy !== null}
+              onClick={() => {
+                const prompt = "General physician near Johar Town today after 5 p.m.";
+                setIntakeMessage(prompt);
+                void runIntake(prompt);
+              }}
+            >
+              Clear intake
+            </button>
+            <button
+              type="button"
+              className="prompt-chip"
+              disabled={busy !== null}
+              onClick={() => {
+                const prompt = "Doctor today after 5 p.m.";
+                setIntakeMessage(prompt);
+                void runIntake(prompt);
+              }}
+            >
+              Ambiguous area
+            </button>
+            <button
+              type="button"
+              className="prompt-chip"
+              disabled={busy !== null}
+              onClick={() => {
+                const prompt = "I have severe chest pain and trouble breathing";
+                setIntakeMessage(prompt);
+                void runIntake(prompt);
+              }}
+            >
+              Clinical handoff
+            </button>
+          </div>
+
+          {/* Intake Response Feedbacks */}
+          {intakeResult && intakeResult.status === "ready" && (
+            <div className="intake-feedback ready-feedback" role="status">
+              <div className="feedback-tag">Preferences identified · {intakeResult.mode} AI</div>
+              <p>{intakeResult.summary}</p>
+            </div>
+          )}
+
+          {intakeResult && intakeResult.status === "clarify" && (
+            <div className="intake-feedback clarify-feedback" role="alert">
+              <div className="feedback-tag">Clarification needed · {intakeResult.mode} AI</div>
+              <p>{intakeResult.message}</p>
+              {intakeResult.missingField === "area" && (
+                <div className="clarify-options">
+                  <button
+                    type="button"
+                    className="clarify-btn"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      updateFilter("area", "johar-town");
+                      void runIntake(`Johar Town ${intakeMessage}`);
+                    }}
+                  >
+                    Select Johar Town
+                  </button>
+                  <button
+                    type="button"
+                    className="clarify-btn"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      updateFilter("area", "gulberg");
+                      void runIntake(`Gulberg ${intakeMessage}`);
+                    }}
+                  >
+                    Select Gulberg
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {intakeResult && intakeResult.status === "handoff" && (
+            <div className="intake-feedback handoff-feedback" role="alert">
+              <div className="feedback-tag handoff-tag">Care-Team Handoff</div>
+              <p>{intakeResult.message}</p>
+              <button
+                type="button"
+                className="handoff-booking-btn"
+                disabled={busy !== null}
+                onClick={() => {
+                  updateFilter("specialty", "general-physician");
+                  void fetchSlots({ ...filters, specialty: "general-physician" });
+                }}
+              >
+                Schedule In-Person General Consultation
+              </button>
+            </div>
+          )}
+
+          {intakeResult && intakeResult.status === "manual_search" && (
+            <div className="intake-feedback manual-feedback" role="status">
+              <div className="feedback-tag">Manual Search Fallback</div>
+              <p>{intakeResult.message}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="manual-divider">
+          <span>Or search manually below</span>
+        </div>
+
+        {/* Manual Search Form - Always Usable */}
         <form onSubmit={search}>
           <fieldset disabled={busy !== null}>
             <div className="field">
@@ -321,6 +536,7 @@ export function BookingPanel() {
             </button>
           </fieldset>
         </form>
+
         <div className="sample">
           <button
             className="text-button"
@@ -344,7 +560,7 @@ export function BookingPanel() {
           <span className="time-zone">Pakistan time</span>
         </div>
 
-        {/* Requirement 4: Previous confirmation is clearly identifiable while a new request is pending */}
+        {/* Previous confirmation is clearly identifiable while a new request is pending */}
         {booking && (
           <div className={`confirmation ${busy === "book" ? "previous-confirmation" : ""}`}>
             {busy === "book" && (
@@ -361,7 +577,7 @@ export function BookingPanel() {
           </div>
         )}
 
-        {/* Requirement 2: Unresolved booking attempt banner */}
+        {/* Unresolved booking attempt banner */}
         {unresolvedAttempt && (
           <div className="unresolved-banner" role="region" aria-labelledby="unresolved-heading">
             <h3 id="unresolved-heading" ref={unresolvedHeading} tabIndex={-1}>
@@ -398,7 +614,7 @@ export function BookingPanel() {
 
         {notice && <p role="alert" className="notice">{notice}</p>}
 
-        {/* Requirement 3: When refreshing fails, offer clear way to search again */}
+        {/* When refreshing fails, offer clear way to search again */}
         {refreshFailed && (
           <div className="action-row">
             <button className="primary refresh-action" type="button" disabled={busy !== null} onClick={() => void retryLastSearch()}>
@@ -417,7 +633,7 @@ export function BookingPanel() {
           {busy === null && slots === null && !notice && (
             <p className="empty-state">Choose an area and search to see open appointments.</p>
           )}
-          {/* Requirement 3: Clear empty state telling user to change filters when no slots remain */}
+          {/* Clear empty state telling user to change filters when no slots remain */}
           {busy === null && (slots?.length === 0 || conflictEmpty) && (
             <p className="empty-state">
               No open appointments match your search. Try changing the area, date, time or specialty.
