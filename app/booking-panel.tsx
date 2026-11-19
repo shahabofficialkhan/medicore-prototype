@@ -201,6 +201,7 @@ export function BookingPanel() {
       } else if (result.status === "clarify") {
         setNotice(result.message);
       } else if (result.status === "handoff") {
+        setSlots(null);
         setNotice(result.message);
       } else if (result.status === "manual_search") {
         setNotice(result.message);
