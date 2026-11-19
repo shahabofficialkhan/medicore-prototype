@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { BookingStore } from "../lib/booking-store.ts";
+
+function withStore(run: (store: BookingStore) => void | Promise<void>) {
+  const directory = mkdtempSync(join(tmpdir(), "medicore-booking-test-"));
+  const store = new BookingStore(join(directory, "demo.sqlite"));
+  return Promise.resolve(run(store)).finally(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+}
+
+test("lists only open fictional slots matching the requested filters", async () => {
+  await withStore((store) => {
+    const slots = store.listSlots({ area: "Johar Town", date: "2026-11-22", after: "17:00", specialty: "general physician" });
+    assert.deepEqual(slots.map((slot) => slot.slotId), ["slot-01", "slot-02"]);
+  });
+});
+
+test("saves a booking and replays the original reference for the same request", async () => {
+  await withStore((store) => {
+    const request = { slotId: "slot-01", requestId: "req-demo-01", patientId: "demo-patient-01" };
+    const created = store.book(request);
+    assert.equal(created.kind, "confirmed");
+    assert.equal(created.created, true);
+    if (created.kind !== "confirmed") return;
+
+    const replay = store.book(request);
+    assert.equal(replay.kind, "confirmed");
+    assert.equal(replay.created, false);
+    if (replay.kind !== "confirmed") return;
+    assert.equal(replay.booking.reference, created.booking.reference);
+    assert.deepEqual(store.listSlots({ area: "Johar Town", date: "2026-11-22" }).map((slot) => slot.slotId), ["slot-02"]);
+  });
+});
+
+test("allows exactly one competing request to reserve a slot", async () => {
+  await withStore(async (store) => {
+    const results = await Promise.all([
+      Promise.resolve().then(() => store.book({ slotId: "slot-02", requestId: "req-a", patientId: "patient-a" })),
+      Promise.resolve().then(() => store.book({ slotId: "slot-02", requestId: "req-b", patientId: "patient-b" }))
+    ]);
+    assert.equal(results.filter((result) => result.kind === "confirmed").length, 1);
+    assert.equal(results.filter((result) => result.kind === "slot_unavailable").length, 1);
+  });
+});
