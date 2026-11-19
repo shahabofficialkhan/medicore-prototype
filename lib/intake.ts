@@ -168,8 +168,13 @@ export function parseRelativeDate(text: string, now: Date = new Date()): string 
 type TimeParse = { time?: string; issue?: "unsupported_direction" | "invalid_time" };
 
 function parseSchedulingTime(text: string): TimeParse {
-  if (/\bbefore\s+(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|\d{1,2}:\d{2})\b/i.test(text)) {
+  const upperBoundTime = "(?:\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d{2}|(?:this\\s+)?(?:morning|afternoon|evening|tonight))";
+  if (new RegExp(`\\b(?:before|no\\s+later\\s+than)\\s+${upperBoundTime}\\b`, "i").test(text)) {
     return { issue: "unsupported_direction" };
+  }
+
+  if (/\b(?:after\s+)?\d{1,2}:\d{2}:\d{2}\b/i.test(text)) {
+    return { issue: "invalid_time" };
   }
 
   // Match complete tokens so `25:30` is not shortened to `5:30`.
@@ -184,7 +189,7 @@ function parseSchedulingTime(text: string): TimeParse {
     return { time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}` };
   }
 
-  const militaryMatch = /\b(?:after\s+)?(\d{1,2}):(\d{2})\b/.exec(text);
+  const militaryMatch = /\b(?:after\s+)?(\d{1,2}):(\d{2})(?!:\d)\b/.exec(text);
   if (militaryMatch) {
     const hour = Number(militaryMatch[1]);
     const minute = Number(militaryMatch[2]);
