@@ -32,6 +32,7 @@ type BookingAttempt = {
   clinicName?: string;
   specialty?: string;
 };
+type GuestDetails = { name: string; contact: string };
 
 class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -100,6 +101,8 @@ export function BookingPanel() {
   const [conflictEmpty, setConflictEmpty] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [sampleApplied, setSampleApplied] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [guest, setGuest] = useState<GuestDetails>({ name: "", contact: "" });
 
   // AI Intake State
   const [intakeMessage, setIntakeMessage] = useState("");
@@ -220,7 +223,7 @@ export function BookingPanel() {
     }
   }
 
-  async function book(slotId: string, isRetry = false) {
+  async function book(slotId: string, isRetry = false, guestDetails?: GuestDetails) {
     if (activeRequest.current) return;
 
     // Requirement: Protect unresolved attempt from being silently replaced by a different slot selection.
@@ -266,7 +269,8 @@ export function BookingPanel() {
         body: JSON.stringify({
           slotId: attempt.slotId,
           requestId: attempt.requestId,
-          patientId: attempt.patientId
+          patientId: attempt.patientId,
+          ...(guestDetails ? { guest: guestDetails } : {})
         })
       });
 
@@ -276,6 +280,8 @@ export function BookingPanel() {
       }
 
       setBooking(saved);
+      setSelectedSlot(null);
+      setGuest({ name: "", contact: "" });
       writeSession(confirmationKey, saved);
       setUnresolvedAttempt(null);
       writeSession(attemptKey, null);
@@ -318,6 +324,27 @@ export function BookingPanel() {
     }
   }
 
+  function selectSlot(slot: Slot) {
+    if (unresolvedAttempt && unresolvedAttempt.slotId !== slot.slotId) {
+      setNotice("Resolve the pending booking attempt before choosing another slot.");
+      return;
+    }
+    setSelectedSlot(slot);
+    setGuest({ name: "", contact: "" });
+    setNotice("");
+  }
+
+  async function confirmGuest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedSlot) return;
+    const details = { name: guest.name.trim(), contact: guest.contact.trim() };
+    if (!details.name || !details.contact) {
+      setNotice("Enter your name and one phone number or email to confirm this demo appointment.");
+      return;
+    }
+    await book(selectedSlot.slotId, false, details);
+  }
+
   function discardAttempt() {
     setUnresolvedAttempt(null);
     writeSession(attemptKey, null);
@@ -349,6 +376,7 @@ export function BookingPanel() {
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
+        <p className="flow-label"><strong>Chat to book</strong> is the default. Describe when and where you need an appointment.</p>
 
         {/* Natural Language AI Intake Section */}
         <div className="intake-section">
@@ -490,7 +518,7 @@ export function BookingPanel() {
         </div>
 
         <div className="manual-divider">
-          <span>Or search manually below</span>
+          <span>Manual search · always available</span>
         </div>
 
         {/* Manual Search Form - Always Usable */}
@@ -612,6 +640,16 @@ export function BookingPanel() {
         )}
 
         {notice && <p role="alert" className="notice">{notice}</p>}
+        {selectedSlot && (
+          <form className="guest-form" onSubmit={confirmGuest} aria-labelledby="guest-heading">
+            <h3 id="guest-heading">Confirm as a guest</h3>
+            <p><strong>{selectedSlot.doctorName}</strong> · {formatSlotTime(selectedSlot.startsAt)}</p>
+            <p className="guest-note">Fictional demo only. No account or OTP is required. Your contact detail is not shown in the confirmation.</p>
+            <div className="field"><label htmlFor="guest-name">Your name</label><input id="guest-name" value={guest.name} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, name: event.target.value }))} /></div>
+            <div className="field"><label htmlFor="guest-contact">Phone number or email</label><input id="guest-contact" value={guest.contact} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, contact: event.target.value }))} /></div>
+            <div className="guest-actions"><button className="primary" type="submit" disabled={busy !== null}>{busy === "book" ? "Confirming…" : "Confirm guest booking"}</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => setSelectedSlot(null)}>Choose another slot</button></div>
+          </form>
+        )}
 
         {/* When refreshing fails, offer clear way to search again */}
         {refreshFailed && (
@@ -689,15 +727,13 @@ export function BookingPanel() {
                           ? `Resolve pending booking before choosing ${slot.doctorName}`
                           : `Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`
                       }
-                      onClick={() => {
-                        void book(slot.slotId, isUnresolvedSlot);
-                      }}
+                      onClick={() => isUnresolvedSlot ? void book(slot.slotId, true) : selectSlot(slot)}
                     >
                       {busy === "book" && pendingSlotId === slot.slotId
                         ? "Booking…"
                         : isUnresolvedSlot
                         ? "Retry this slot"
-                        : "Book slot"}
+                        : "Select slot"}
                     </button>
                   </li>
                 );
