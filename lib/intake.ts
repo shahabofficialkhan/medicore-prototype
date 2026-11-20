@@ -1,3 +1,4 @@
+import { demoAreas, demoDoctorName, demoProviders, demoSpecialties } from "./demo-catalog.ts";
 import { validateSlotFilters } from "./slot-filters.ts";
 
 export type IntakeRequest = {
@@ -35,6 +36,7 @@ export type IntakeResponse =
   | {
       status: "manual_search";
       mode: "live" | "simulated";
+      reason?: "booking_help";
       message: string;
     };
 
@@ -80,89 +82,58 @@ export function isClinicalInquiry(message: string): boolean {
   return CLINICAL_TRIGGERS.some((regex) => regex.test(message));
 }
 
+function words(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function includesPhrase(query: string, phrase: string): boolean {
+  return query.includes(` ${words(phrase)} `);
+}
+
 export function parseArea(text: string, preference?: string): string | undefined {
   const areas = parseAreas(text);
   if (areas.length === 1) return areas[0];
-  if (areas.length > 1) return undefined;
-  if (preference) {
-    const prefLower = preference.toLowerCase().trim();
-    if (prefLower === "johar-town" || prefLower.includes("johar")) return "johar-town";
-    if (prefLower === "gulberg") return "gulberg";
-  }
-  return undefined;
+  const preferredAreas = preference ? parseAreas(preference) : [];
+  return preferredAreas.length === 1 ? preferredAreas[0] : undefined;
 }
 
 export function parseAreas(text: string): string[] {
-  const lower = text.toLowerCase();
-  const areas: string[] = [];
-  if (lower.includes("johar town") || lower.includes("johar-town") || /\bjohar\b/.test(lower)) {
-    areas.push("johar-town");
-  }
-  if (/\bgulberg\b/.test(lower)) areas.push("gulberg");
-  return areas;
+  const query = ` ${words(text)} `;
+  return demoAreas
+    .filter(({ label, aliases }) => [label, ...aliases].some((phrase) => includesPhrase(query, phrase)))
+    .map(({ id }) => id);
 }
 
 export function parseSpecialty(text: string): string | undefined {
-  const lower = text.toLowerCase();
-  if (
-    lower.includes("general physician") ||
-    lower.includes("general practitioner") ||
-    lower.includes("physician") ||
-    lower.includes("family doctor") ||
-    lower.includes("gp") ||
-    lower.includes("general")
-  ) {
-    return "general-physician";
-  }
-  if (
-    lower.includes("dermatologist") ||
-    lower.includes("skin specialist") ||
-    lower.includes("skin doctor") ||
-    lower.includes("dermatology")
-  ) {
-    return "dermatologist";
-  }
-  return undefined;
+  const query = ` ${words(text)} `;
+  return demoSpecialties.find(({ id, label, aliases }) =>
+    [id, label, ...aliases].some((phrase) => includesPhrase(query, phrase))
+  )?.id;
 }
 
 export function parseDoctor(text: string): string | undefined {
-  const lower = text.toLowerCase();
-  if (lower.includes("amina")) return "Dr. Amina Example";
-  if (lower.includes("bilal")) return "Dr. Bilal Example";
-  return undefined;
+  const query = ` ${words(text)} `;
+  const provider = demoProviders.find(({ firstName }) => includesPhrase(query, firstName));
+  return provider ? demoDoctorName(provider) : undefined;
 }
 
-export function parseRelativeDate(text: string, now: Date = new Date()): string | undefined {
-  const lower = text.toLowerCase();
+const weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
-  // Match explicit YYYY-MM-DD
-  const isoMatch = /\b(\d{4}-\d{2}-\d{2})\b/.exec(text);
-  if (isoMatch) return isoMatch[1];
-
-  if (lower.includes("day after tomorrow")) {
-    return getPKTDate(now, 2);
-  }
-  if (lower.includes("tomorrow")) {
-    return getPKTDate(now, 1);
-  }
-  if (lower.includes("today") || lower.includes("tonight") || lower.includes("this afternoon") || lower.includes("this evening")) {
-    return getPKTDate(now, 0);
-  }
-
-  // Weekdays
-  const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  const currentWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Karachi", weekday: "long" }).format(now).toLowerCase();
-  const currentIndex = days.indexOf(currentWeekday);
-
-  for (let i = 0; i < days.length; i++) {
-    if (lower.includes(days[i])) {
-      let offset = i - currentIndex;
-      if (offset <= 0) offset += 7; // Next occurrence
-      return getPKTDate(now, offset);
-    }
-  }
-
-  return undefined;
+function requestedDates(text: string, now: Date): string[] {
+  const mentions = text.toLowerCase().match(/\b(?:\d{4}-\d{2}-\d{2}|day after tomorrow|tomorrow|today|tonight|this afternoon|this evening|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g) ?? [];
+  const currentDay = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Karachi", weekday: "long"
+  }).format(now).toLowerCase();
+  const dates = mentions.map((mention) => {
+    if (/^\d/.test(mention)) return mention;
+    if (mention === "day after tomorrow") return getPKTDate(now, 2);
+    if (mention === "tomorrow") return getPKTDate(now, 1);
+    const weekdayIndex = weekdays.indexOf(mention);
+    if (weekdayIndex === -1) return getPKTDate(now);
+    const offset = weekdayIndex - weekdays.indexOf(currentDay);
+    return getPKTDate(now, offset <= 0 ? offset + 7 : offset);
+  });
+  return [...new Set(dates)];
 }
 
 type TimeParse = { time?: string; issue?: "unsupported_direction" | "invalid_time" };
@@ -209,6 +180,21 @@ export function parseTime(text: string): string | undefined {
   return parseSchedulingTime(text).time;
 }
 
+const bookingHelp = [
+  {
+    question: /\b(?:what (?:do|will) i need to book|how (?:do|can) i book|how to book)\b/i,
+    answer: "Choose an area to see available appointments. A date, time, specialty and doctor name are optional. Select an open slot and look for the saved booking reference."
+  },
+  {
+    question: /\b(?:where (?:is|do i find) my booking reference|how (?:do|can) i know (?:if )?my booking (?:is|was) confirmed)\b/i,
+    answer: "The booking reference appears in the confirmation card after the slot is saved. Look for it in the same browser tab. If the booking is unconfirmed, use Retry booking to check it."
+  },
+  {
+    question: /\b(?:what if (?:my|the|a) slot is taken|what if (?:there are )?no slots (?:are )?(?:open|available))\b/i,
+    answer: "Choose another open time or change the date, time or specialty. If the list fails to refresh, use Search again to get current availability."
+  }
+];
+
 export function processIntake(request: IntakeRequest, now: Date = new Date()): IntakeResponse {
   // Check if AI is explicitly set as unavailable via environment
   if (process.env.MEDICORE_AI_UNAVAILABLE === "true") {
@@ -238,6 +224,11 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
     };
   }
 
+  const help = bookingHelp.find(({ question }) => question.test(message));
+  if (help) {
+    return { status: "manual_search", mode: "simulated", reason: "booking_help", message: help.answer };
+  }
+
   // Ambiguous input check: Gibberish or unparseable
   if (/^[^a-zA-Z0-9]+$/.test(message) || message.length > 500) {
     return {
@@ -249,12 +240,13 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
 
   // Extract scheduling parameters
   const explicitAreas = parseAreas(message);
-  if (explicitAreas.length > 1) {
+  const area = parseArea(message, request.areaPreference);
+  if (explicitAreas.length > 1 && !area) {
     return {
       status: "clarify",
       mode: "simulated",
       missingField: "area",
-      message: "Please choose one area to search: Johar Town or Gulberg."
+      message: "You mentioned multiple areas. Choose one area to search."
     };
   }
 
@@ -276,10 +268,19 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
     };
   }
 
-  const area = parseArea(message, request.areaPreference);
+  const dates = requestedDates(message, now);
+  if (dates.length > 1) {
+    return {
+      status: "clarify",
+      mode: "simulated",
+      missingField: "date",
+      message: "You mentioned multiple dates. Choose one date below or enter a single date in your request."
+    };
+  }
+
   const specialty = parseSpecialty(message);
   const doctorName = parseDoctor(message);
-  const date = parseRelativeDate(message, now);
+  const date = dates[0];
   const after = parsedTime.time;
 
   // If no scheduling parameters at all could be found, fallback to manual search
@@ -297,7 +298,7 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
       status: "clarify",
       mode: "simulated",
       missingField: "area",
-      message: "Which area in Lahore should I search? For example, Johar Town or Gulberg."
+      message: "Which area in Lahore should I search? Choose one of the available areas below."
     };
   }
 
@@ -320,11 +321,12 @@ export function processIntake(request: IntakeRequest, now: Date = new Date()): I
 
   // Successful structured extraction
   const summaryParts: string[] = [];
-  if (specialty) summaryParts.push(specialty === "general-physician" ? "General Physician" : "Dermatologist");
-  else if (doctorName) summaryParts.push(doctorName);
+  const specialtyLabel = demoSpecialties.find(({ id }) => id === specialty)?.label;
+  if (doctorName) summaryParts.push(doctorName);
+  else if (specialtyLabel) summaryParts.push(specialtyLabel);
   else summaryParts.push("Appointment");
 
-  summaryParts.push(`near ${area === "johar-town" ? "Johar Town" : "Gulberg"}`);
+  summaryParts.push(`near ${demoAreas.find(({ id }) => id === area)?.label ?? area}`);
   if (date) summaryParts.push(`on ${date}`);
   if (after) summaryParts.push(`after ${after} PKT`);
 
