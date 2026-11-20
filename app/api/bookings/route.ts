@@ -11,12 +11,12 @@ function isBookingRequest(value: unknown): value is BookingRequest {
   if (request.guest === undefined) return true;
   if (!request.guest || typeof request.guest !== "object") return false;
   const guest = request.guest as Record<string, unknown>;
-  return typeof guest.name === "string" && guest.name.trim().length > 0 && typeof guest.contact === "string" && isContact(guest.contact);
+  return typeof guest.name === "string" && guest.name.trim().length >= 2 && guest.name.trim().length <= 100 && typeof guest.contact === "string" && guest.contact.trim().length <= 120 && isContact(guest.contact);
 }
 
 function isContact(value: string) {
   const contact = value.trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) || /^[+()\d][\d\s().-]{6,}$/.test(contact);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) || /^(?=(?:.*\d){7,})[+\d][\d\s().-]{6,}$/.test(contact);
 }
 
 export async function POST(request: Request) {
@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     requestId: body.requestId.trim(),
     patientId: body.patientId.trim(),
     guest: body.guest ? { name: body.guest.name.trim(), contact: body.guest.contact.trim() } : undefined
+    ,statusOnly: body.statusOnly === true
   });
   if (result.kind === "confirmed") {
     return Response.json(result.booking, { status: result.created ? 201 : 200 });
@@ -47,6 +48,9 @@ export async function POST(request: Request) {
       { error: { code: "REQUEST_ID_CONFLICT", message: "This request ID was already used for a different slot." } },
       { status: 409 }
     );
+  }
+  if (result.kind === "not_found") {
+    return Response.json({ error: { code: "BOOKING_NOT_FOUND", message: "This booking was not saved. Re-enter guest details to confirm it." } }, { status: 404 });
   }
   return Response.json(
     { error: { code: "SLOT_UNAVAILABLE", message: "This slot is no longer available. Refresh the choices." } },

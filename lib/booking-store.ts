@@ -25,6 +25,7 @@ export type BookingRequest = {
   requestId: string;
   patientId: string;
   guest?: { name: string; contact: string };
+  statusOnly?: boolean;
 };
 
 export type Booking = Slot & {
@@ -35,7 +36,8 @@ export type Booking = Slot & {
 export type BookingResult =
   | { kind: "confirmed"; created: boolean; booking: Booking }
   | { kind: "slot_unavailable" }
-  | { kind: "request_id_conflict" };
+  | { kind: "request_id_conflict" }
+  | { kind: "not_found" };
 
 type SlotRow = {
   slot_id: string;
@@ -158,6 +160,10 @@ export class BookingStore {
         return this.matchesExistingRequest(existing, request)
           ? { kind: "confirmed", created: false, booking: toBooking(existing) }
           : { kind: "request_id_conflict" };
+      }
+      if (request.statusOnly) {
+        this.database.exec("COMMIT");
+        return { kind: "not_found" };
       }
 
       const slot = this.findSlot(request.slotId);

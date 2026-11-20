@@ -155,6 +155,7 @@ export function BookingPanel() {
     activeRequest.current = true;
     setBusy("search");
     setSlots(null);
+    setSelectedSlot(null);
     setNotice("");
     setConflictEmpty(false);
     setRefreshFailed(false);
@@ -177,6 +178,7 @@ export function BookingPanel() {
     setNotice("");
     setIntakeResult(null);
     setSlots(null);
+    setSelectedSlot(null);
     setConflictEmpty(false);
     setRefreshFailed(false);
 
@@ -270,7 +272,8 @@ export function BookingPanel() {
           slotId: attempt.slotId,
           requestId: attempt.requestId,
           patientId: attempt.patientId,
-          ...(guestDetails ? { guest: guestDetails } : {})
+          ...(guestDetails ? { guest: guestDetails } : {}),
+          ...(isRetry ? { statusOnly: true } : {})
         })
       });
 
@@ -289,6 +292,7 @@ export function BookingPanel() {
       requestAnimationFrame(() => confirmationHeading.current?.focus());
     } catch (error) {
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
+        setSelectedSlot(null);
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
         setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
@@ -311,6 +315,12 @@ export function BookingPanel() {
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
         setNotice("This booking request expired. Choose an appointment again to continue.");
+      } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
+        const retrySlot = slots?.find((slot) => slot.slotId === slotId);
+        setUnresolvedAttempt(null);
+        writeSession(attemptKey, null);
+        if (retrySlot) setSelectedSlot(retrySlot);
+        setNotice("This booking was not saved. Re-enter guest details to confirm it.");
       } else {
         setUnresolvedAttempt(attempt);
         writeSession(attemptKey, attempt);

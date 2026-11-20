@@ -62,6 +62,19 @@ test("saves private guest details without exposing them in confirmations and pro
   });
 });
 
+test("status-only retries never create a missing booking", async () => {
+  await withStore((store) => {
+    const request = { slotId: "slot-20300601-01", requestId: "req-status-only", patientId: "demo-guest", statusOnly: true };
+    assert.deepEqual(store.book(request), { kind: "not_found" });
+    const saved = store.book({ ...request, statusOnly: false, guest: { name: "Demo Guest", contact: "03001234567" } });
+    assert.equal(saved.kind, "confirmed");
+    if (saved.kind !== "confirmed") return;
+    const replay = store.book(request);
+    assert.equal(replay.kind, "confirmed");
+    if (replay.kind === "confirmed") assert.equal(replay.booking.reference, saved.booking.reference);
+  });
+});
+
 test("allows exactly one competing request to reserve a slot", async () => {
   await withStore(async (store) => {
     const results = await Promise.all([
