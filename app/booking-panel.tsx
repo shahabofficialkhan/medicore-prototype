@@ -317,10 +317,12 @@ export function BookingPanel() {
         setNotice("This booking request expired. Choose an appointment again to continue.");
       } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
         const retrySlot = slots?.find((slot) => slot.slotId === slotId);
+        if (retrySlot) setSelectedSlot(retrySlot);
+        setNotice("This booking was not saved. Re-enter guest details to confirm it with the same request.");
+      } else if (error instanceof ApiError && error.code === "INVALID_INPUT") {
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
-        if (retrySlot) setSelectedSlot(retrySlot);
-        setNotice("This booking was not saved. Re-enter guest details to confirm it.");
+        setNotice("Please correct your guest name and phone number or email, then confirm again.");
       } else {
         setUnresolvedAttempt(attempt);
         writeSession(attemptKey, attempt);
@@ -386,7 +388,7 @@ export function BookingPanel() {
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
-        <p className="flow-label"><strong>Chat to book</strong> is the default. Describe when and where you need an appointment.</p>
+        <p className="flow-label"><strong>Chat to book</strong> is the default. Describe when and where you need an appointment. <a href="#manual-search">Open Manual search</a></p>
 
         {/* Natural Language AI Intake Section */}
         <div className="intake-section">
@@ -527,7 +529,7 @@ export function BookingPanel() {
           )}
         </div>
 
-        <div className="manual-divider">
+        <div className="manual-divider" id="manual-search">
           <span>Manual search · always available</span>
         </div>
 
