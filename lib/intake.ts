@@ -108,9 +108,11 @@ export function parseSpecialty(text: string): string | undefined {
   const query = ` ${words(text)} `;
   const named = demoSpecialties.find(({ label }) => includesPhrase(query, label));
   if (named) return named.id;
-  return demoSpecialties.find(({ aliases }) =>
-    aliases.some((phrase) => includesPhrase(query, phrase))
-  )?.id;
+  const specific = demoSpecialties.find(({ aliases }) =>
+    aliases.some((phrase) => phrase !== "general" && phrase !== "physician" && includesPhrase(query, phrase))
+  );
+  if (specific) return specific.id;
+  if (includesPhrase(query, "general") || includesPhrase(query, "physician")) return "general-physician";
 }
 
 export function parseDoctor(text: string): string | undefined {

@@ -21,9 +21,10 @@ test("extracts structured scheduling filters from clear natural language request
   assert.match(result.summary, /Johar Town/);
 });
 
-test("prefers an explicit pediatrician request over general checkup wording", () => {
+for (const specialty of ["pediatrician", "paediatrician", "child specialist"]) {
+  test(`prefers ${specialty} over general checkup wording`, () => {
   const result = processIntake(
-    { message: "Find a pediatrician in DHA for a general checkup tomorrow" },
+    { message: `Find a ${specialty} in DHA for a general checkup tomorrow` },
     new Date("2026-11-21T12:00:00+05:00")
   );
   assert.equal(result.status, "ready");
@@ -31,6 +32,7 @@ test("prefers an explicit pediatrician request over general checkup wording", ()
   assert.equal(result.filters.area, "dha");
   assert.equal(result.filters.date, "2026-11-22");
 });
+}
 
 test("returns clarify when area is missing and no areaPreference is given", () => {
   const result = processIntake({ message: "General physician today after 5 p.m." });
