@@ -106,8 +106,10 @@ export function parseAreas(text: string): string[] {
 
 export function parseSpecialty(text: string): string | undefined {
   const query = ` ${words(text)} `;
-  return demoSpecialties.find(({ id, label, aliases }) =>
-    [id, label, ...aliases].some((phrase) => includesPhrase(query, phrase))
+  const named = demoSpecialties.find(({ label }) => includesPhrase(query, label));
+  if (named) return named.id;
+  return demoSpecialties.find(({ aliases }) =>
+    aliases.some((phrase) => includesPhrase(query, phrase))
   )?.id;
 }
 
