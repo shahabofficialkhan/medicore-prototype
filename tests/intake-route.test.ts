@@ -19,7 +19,7 @@ test("production intake route grounds added preferences and enforces safety and 
     const kids = input.message.startsWith("Kids");
     return Response.json({ status: "completed", output: [{ type: "message", content: [{
       type: "output_text", text: JSON.stringify({
-        area: "dha", date, specialty: kids || input.message.includes("not a kids doctor") ? "pediatrician" : "general-physician",
+        area: "dha", date, specialty: kids || /(?:not|except(?: for)?) (?:a )?kids doctor/i.test(input.message) ? "pediatrician" : "general-physician",
         doctorName: kids ? null : "Dr. Sana Example", after: kids ? "17:00" : null
       })
     }] }] });
@@ -35,9 +35,14 @@ test("production intake route grounds added preferences and enforces safety and 
     assert.equal(any.status, "ready");
     assert.deepEqual(any.filters, { area: "dha", date });
     assert.deepEqual(store.listSlots(any.filters), store.listSlots({ area: "dha", date }));
-    const excludedKids = await invoke("Any appointment in DHA tomorrow, not a kids doctor");
-    assert.equal(excludedKids.status, "manual_search");
-    assert.equal(excludedKids.mode, "simulated");
+    for (const message of [
+      "Any appointment in DHA tomorrow, not a kids doctor",
+      "Any appointment in DHA tomorrow, except for a kids doctor"
+    ]) {
+      const excludedKids = await invoke(message);
+      assert.equal(excludedKids.status, "manual_search", message);
+      assert.equal(excludedKids.mode, "simulated", message);
+    }
     const kids = await invoke("Kids doctor in Defence tomorrow after 5 pm");
     assert.equal(kids.status, "ready");
     assert.equal(kids.filters.specialty, "pediatrician");

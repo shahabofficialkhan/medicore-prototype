@@ -3,6 +3,7 @@ import { demoAreas, demoSpecialties, demoProviders, demoDoctorName } from "./dem
 import { validateSlotFilters } from "./slot-filters.ts";
 
 const fields = ["area", "specialty", "doctorName", "date", "after"] as const;
+const pediatricExclusion = /\b(?:not|no|except(?:\s+for)?|excluding|exclude|without)\s+(?:a\s+)?(?:kids|children)\s+doctor\b/i;
 let budgetDay = "";
 let callsToday = 0;
 
@@ -59,9 +60,9 @@ export async function schedulingIntake(request: IntakeRequest, now = new Date(),
     // A pediatric filter is supported only by an affirmative request. When
     // the guest excludes pediatric care, the slot API cannot represent that
     // exclusion, so don't silently return the model's narrowed results.
-    const kidsDoctor = /\b(?:kids|children)\s+doctor\b/i.test(request.message) &&
-      !/\b(?:not|no|except|excluding|exclude|without)\s+(?:a\s+)?(?:kids|children)\s+doctor\b/i.test(request.message);
-    if (/\b(?:not|no|except|excluding|exclude|without)\s+(?:a\s+)?(?:kids|children)\s+doctor\b/i.test(request.message)) return fallback;
+    const excludesPediatric = pediatricExclusion.test(request.message);
+    if (excludesPediatric) return fallback;
+    const kidsDoctor = /\b(?:kids|children)\s+doctor\b/i.test(request.message);
     for (const field of fields) {
       if (local.filters[field] !== undefined) {
         if (local.filters[field] !== output[field]) return fallback;
