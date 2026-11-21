@@ -1,5 +1,8 @@
 # Current state
 
+- The `feat/live-scheduling-intake` branch adds opt-in OpenAI scheduling extraction with strict structured output, a 12-second timeout, a 900-token cap and Manual search fallback. Simulated intake remains the default. Local safety and ambiguity checks run first, and live preferences must match the deterministic PKT parser. Mock verification, 30 automated tests, production build and temporary-SQLite booking smoke passed. Real OpenAI verification is pending private key configuration.
+- Next action for this branch is independent review of the live intake draft PR.
+
 **Snapshot:** 21 November 2026 PKT.
 
 - Product scope agreed: nearby doctor search, clinic-controlled open slots, click-to-confirm booking, saved reference, slot-conflict behavior, and natural-language scheduling intake.

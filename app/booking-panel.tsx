@@ -493,7 +493,7 @@ export function BookingPanel() {
               <strong>Smart intake</strong> <span>(AI assistance)</span>
             </label>
             <span className="ai-mode-badge" title="Intake interpretations use fictional Lahore clinic rules and PKT clock">
-              Simulated AI · PKT clock
+              {intakeResult?.mode === "live" ? "Live OpenAI" : "Simulated AI"} · PKT clock
             </span>
           </div>
 
