@@ -3,6 +3,19 @@ import { demoAreas, demoSpecialties, demoProviders, demoDoctorName } from "./dem
 import { validateSlotFilters } from "./slot-filters.ts";
 
 const fields = ["area", "specialty", "doctorName", "date", "after"] as const;
+let budgetDay = "";
+let callsToday = 0;
+
+function reserveCall(now: Date): boolean {
+  const day = getPKTDate(now);
+  if (day !== budgetDay) {
+    budgetDay = day;
+    callsToday = 0;
+  }
+  if (callsToday >= 40) return false;
+  callsToday++;
+  return true;
+}
 
 export async function schedulingIntake(request: IntakeRequest, now = new Date(), send: typeof fetch = fetch): Promise<IntakeResponse> {
   const local = processIntake(request, now);
@@ -13,7 +26,7 @@ export async function schedulingIntake(request: IntakeRequest, now = new Date(),
     status: "manual_search", mode: "simulated",
     message: "Live scheduling intake is unavailable. Choose your area and time in Manual search."
   };
-  if (!process.env.OPENAI_API_KEY) return fallback;
+  if (!process.env.OPENAI_API_KEY || !reserveCall(now)) return fallback;
   try {
     const response = await send("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -48,8 +61,14 @@ export async function schedulingIntake(request: IntakeRequest, now = new Date(),
     const validation = validateSlotFilters(params);
     if (!validation.ok || (output.date && output.date < getPKTDate(now))) return fallback;
     // The deterministic PKT parser guards explicit preferences against model substitutions.
-    if (fields.some(field => (local.filters[field] ?? null) !== output[field])) return fallback;
-    return { status: "ready", mode: "live", filters: validation.filters, summary: local.summary };
+    if (fields.some(field => local.filters[field] !== undefined && local.filters[field] !== output[field])) return fallback;
+    const summary = [
+      output.doctorName || demoSpecialties.find(specialty => specialty.id === output.specialty)?.label || "Appointment",
+      "near", demoAreas.find(area => area.id === output.area)?.label,
+      output.date ? `on ${output.date}` : "",
+      output.after ? `after ${output.after} PKT` : ""
+    ].filter(Boolean).join(" ");
+    return { status: "ready", mode: "live", filters: validation.filters, summary };
   } catch {
     return fallback;
   }
