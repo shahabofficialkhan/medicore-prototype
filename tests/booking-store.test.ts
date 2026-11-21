@@ -42,6 +42,42 @@ test("saves a booking and replays the original reference for the same request", 
   });
 });
 
+test("saves private guest details without exposing them in confirmations and protects changed guest requests", async () => {
+  await withStore((store) => {
+    const request = {
+      slotId: "slot-20300601-01", requestId: "req-guest-01", patientId: "demo-guest-browser",
+      guest: { name: "Ayesha Fictional", contact: "ayesha@example.test" }
+    };
+    const created = store.book(request);
+    assert.equal(created.kind, "confirmed");
+    if (created.kind !== "confirmed") return;
+    assert.equal("guest" in created.booking, false);
+    assert.equal(JSON.stringify(created.booking).includes("ayesha@example.test"), false);
+
+    const replay = store.book({ slotId: request.slotId, requestId: request.requestId, patientId: request.patientId });
+    assert.equal(replay.kind, "confirmed");
+    if (replay.kind !== "confirmed") return;
+    assert.equal(replay.booking.reference, created.booking.reference);
+    assert.deepEqual(store.book({ ...request, guest: { name: "Changed Fictional", contact: "changed@example.test" } }), { kind: "request_id_conflict" });
+    const recovered = store.book({ slotId: request.slotId, requestId: request.requestId, patientId: request.patientId, statusOnly: true });
+    assert.equal(recovered.kind, "confirmed");
+    if (recovered.kind === "confirmed") assert.equal(recovered.booking.reference, created.booking.reference);
+  });
+});
+
+test("status-only retries never create a missing booking", async () => {
+  await withStore((store) => {
+    const request = { slotId: "slot-20300601-01", requestId: "req-status-only", patientId: "demo-guest", statusOnly: true };
+    assert.deepEqual(store.book(request), { kind: "not_found" });
+    const saved = store.book({ ...request, statusOnly: false, guest: { name: "Demo Guest", contact: "03001234567" } });
+    assert.equal(saved.kind, "confirmed");
+    if (saved.kind !== "confirmed") return;
+    const replay = store.book(request);
+    assert.equal(replay.kind, "confirmed");
+    if (replay.kind === "confirmed") assert.equal(replay.booking.reference, saved.booking.reference);
+  });
+});
+
 test("allows exactly one competing request to reserve a slot", async () => {
   await withStore(async (store) => {
     const results = await Promise.all([

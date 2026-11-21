@@ -24,6 +24,8 @@ export type BookingRequest = {
   slotId: string;
   requestId: string;
   patientId: string;
+  guest?: { name: string; contact: string };
+  statusOnly?: boolean;
 };
 
 export type Booking = Slot & {
@@ -34,7 +36,8 @@ export type Booking = Slot & {
 export type BookingResult =
   | { kind: "confirmed"; created: boolean; booking: Booking }
   | { kind: "slot_unavailable" }
-  | { kind: "request_id_conflict" };
+  | { kind: "request_id_conflict" }
+  | { kind: "not_found" };
 
 type SlotRow = {
   slot_id: string;
@@ -49,6 +52,8 @@ type BookingRow = SlotRow & {
   reference: string;
   patient_id: string;
   request_id: string;
+  guest_name: string | null;
+  guest_contact: string | null;
 };
 
 function toSlot(row: SlotRow): Slot {
@@ -152,9 +157,13 @@ export class BookingStore {
       const existing = this.findBookingByRequest(request.patientId, request.requestId);
       if (existing) {
         this.database.exec("COMMIT");
-        return existing.slot_id === request.slotId
+        return this.matchesExistingRequest(existing, request)
           ? { kind: "confirmed", created: false, booking: toBooking(existing) }
           : { kind: "request_id_conflict" };
+      }
+      if (request.statusOnly) {
+        this.database.exec("COMMIT");
+        return { kind: "not_found" };
       }
 
       const slot = this.findSlot(request.slotId);
@@ -165,8 +174,8 @@ export class BookingStore {
 
       const reference = `MC-DEMO-${String(this.nextBookingNumber()).padStart(4, "0")}`;
       this.database
-        .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference) VALUES (?, ?, ?, ?)")
-        .run(request.slotId, request.patientId, request.requestId, reference);
+        .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference, guest_name, guest_contact) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(request.slotId, request.patientId, request.requestId, reference, request.guest?.name ?? null, request.guest?.contact ?? null);
       this.database.exec("COMMIT");
       return { kind: "confirmed", created: true, booking: { status: "confirmed", reference, ...toSlot(slot) } };
     } catch (error) {
@@ -196,9 +205,14 @@ export class BookingStore {
         patient_id TEXT NOT NULL,
         request_id TEXT NOT NULL,
         reference TEXT NOT NULL UNIQUE,
+        guest_name TEXT,
+        guest_contact TEXT,
         UNIQUE(patient_id, request_id)
       );
     `);
+    const bookingColumns = this.database.prepare("PRAGMA table_info(bookings)").all() as Array<{ name: string }>;
+    if (!bookingColumns.some((column) => column.name === "guest_name")) this.database.exec("ALTER TABLE bookings ADD COLUMN guest_name TEXT");
+    if (!bookingColumns.some((column) => column.name === "guest_contact")) this.database.exec("ALTER TABLE bookings ADD COLUMN guest_contact TEXT");
     this.ensureScheduleWindow();
   }
 
@@ -240,7 +254,7 @@ export class BookingStore {
   private findBookingByRequest(patientId: string, requestId: string): BookingRow | undefined {
     return this.database
       .prepare(`
-        SELECT b.reference, b.patient_id, b.request_id, s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
+        SELECT b.reference, b.patient_id, b.request_id, b.guest_name, b.guest_contact, s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
         FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
         WHERE b.patient_id = ? AND b.request_id = ?
       `)
@@ -260,6 +274,13 @@ export class BookingStore {
   private nextBookingNumber(): number {
     const row = this.database.prepare("SELECT count(*) AS total FROM bookings").get() as { total: number };
     return row.total + 1;
+  }
+
+  private matchesExistingRequest(existing: BookingRow, request: BookingRequest): boolean {
+    if (existing.slot_id !== request.slotId) return false;
+    // A retry after a page refresh intentionally carries no guest contact details.
+    if (!request.guest) return true;
+    return existing.guest_name === request.guest.name && existing.guest_contact === request.guest.contact;
   }
 }
 

@@ -27,11 +27,16 @@ type BookingAttempt = {
   slotId: string;
   patientId: string;
   requestId: string;
+  searchFilters?: Filters;
+  recovery?: boolean;
+  // Kept only for recovery of attempts saved by earlier demo versions.
+  area?: string;
   doctorName?: string;
   startsAt?: string;
   clinicName?: string;
   specialty?: string;
 };
+type GuestDetails = { name: string; contact: string };
 
 class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -62,6 +67,11 @@ const timeFormatter = new Intl.DateTimeFormat("en-PK", {
 function formatSlotTime(startsAt: string) {
   const date = new Date(startsAt);
   return `${dateFormatter.format(date)}, ${timeFormatter.format(date)} PKT`;
+}
+
+function canonicalAreaId(value: string | undefined) {
+  const normalized = value?.trim().toLocaleLowerCase();
+  return demoAreas.find(({ id, label }) => id === normalized || label.toLocaleLowerCase() === normalized)?.id;
 }
 
 function readSession<T>(key: string): T | null {
@@ -100,6 +110,9 @@ export function BookingPanel() {
   const [conflictEmpty, setConflictEmpty] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [sampleApplied, setSampleApplied] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const [guest, setGuest] = useState<GuestDetails>({ name: "", contact: "" });
+  const [searchMode, setSearchMode] = useState<"chat" | "manual">("chat");
 
   // AI Intake State
   const [intakeMessage, setIntakeMessage] = useState("");
@@ -132,18 +145,55 @@ export function BookingPanel() {
     setSampleApplied(false);
   }
 
+  function openManualSearch() {
+    setSearchMode("manual");
+    requestAnimationFrame(() => document.getElementById("area")?.focus());
+  }
+
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
+    const savedSearch = { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
     const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(searchFilters)) {
+    for (const [name, value] of Object.entries(savedSearch)) {
       if (value.trim()) query.set(name, value.trim());
     }
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[] }>(response);
     setSlots(data.slots);
     setVisibleSlots(slotPageSize);
-    lastSearch.current = searchFilters;
-    writeSession(searchKey, searchFilters);
+    lastSearch.current = savedSearch;
+    writeSession(searchKey, savedSearch);
     return data.slots;
+  }
+
+  function completeBooking(saved: Booking, slotId: string) {
+    setBooking(saved);
+    setSelectedSlot(null);
+    setGuest({ name: "", contact: "" });
+    writeSession(confirmationKey, saved);
+    setUnresolvedAttempt(null);
+    writeSession(attemptKey, null);
+    setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
+    requestAnimationFrame(() => confirmationHeading.current?.focus());
+  }
+
+  async function recheckBookingStatus(attempt: BookingAttempt): Promise<Booking | null> {
+    const response = await fetch("/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        slotId: attempt.slotId,
+        requestId: attempt.requestId,
+        patientId: attempt.patientId,
+        statusOnly: true
+      })
+    });
+    try {
+      const saved = await readResponse<Booking>(response);
+      return saved.status === "confirmed" && saved.reference ? saved : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") return null;
+      throw error;
+    }
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
@@ -152,6 +202,7 @@ export function BookingPanel() {
     activeRequest.current = true;
     setBusy("search");
     setSlots(null);
+    setSelectedSlot(null);
     setNotice("");
     setConflictEmpty(false);
     setRefreshFailed(false);
@@ -174,6 +225,7 @@ export function BookingPanel() {
     setNotice("");
     setIntakeResult(null);
     setSlots(null);
+    setSelectedSlot(null);
     setConflictEmpty(false);
     setRefreshFailed(false);
 
@@ -205,6 +257,7 @@ export function BookingPanel() {
         setFilters(nextFilters);
         await fetchSlots(nextFilters);
       } else {
+        if (result.status === "manual_search") openManualSearch();
         setNotice(result.message);
       }
     } catch {
@@ -213,6 +266,7 @@ export function BookingPanel() {
         mode: "simulated",
         message: "AI scheduling intake is currently unavailable. Choose your area and time below to search manually."
       });
+      openManualSearch();
       setNotice("AI scheduling intake is currently unavailable. Use manual search below.");
     } finally {
       activeRequest.current = false;
@@ -220,7 +274,7 @@ export function BookingPanel() {
     }
   }
 
-  async function book(slotId: string, isRetry = false) {
+  async function book(slotId: string, isRetry = false, guestDetails?: GuestDetails) {
     if (activeRequest.current) return;
 
     // Requirement: Protect unresolved attempt from being silently replaced by a different slot selection.
@@ -251,6 +305,8 @@ export function BookingPanel() {
         slotId,
         patientId: "demo-patient-browser",
         requestId: crypto.randomUUID(),
+        searchFilters: { ...(lastSearch.current ?? filters), area: canonicalAreaId((lastSearch.current ?? filters).area) ?? initialFilters.area },
+        area: canonicalAreaId((lastSearch.current ?? filters).area),
         doctorName: selectedSlot?.doctorName,
         startsAt: selectedSlot?.startsAt,
         clinicName: selectedSlot?.clinicName,
@@ -266,7 +322,9 @@ export function BookingPanel() {
         body: JSON.stringify({
           slotId: attempt.slotId,
           requestId: attempt.requestId,
-          patientId: attempt.patientId
+          patientId: attempt.patientId,
+          ...(guestDetails ? { guest: guestDetails } : {}),
+          ...(isRetry ? { statusOnly: true } : {})
         })
       });
 
@@ -275,14 +333,10 @@ export function BookingPanel() {
         throw new Error("Unexpected booking response");
       }
 
-      setBooking(saved);
-      writeSession(confirmationKey, saved);
-      setUnresolvedAttempt(null);
-      writeSession(attemptKey, null);
-      setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
-      requestAnimationFrame(() => confirmationHeading.current?.focus());
+      completeBooking(saved, slotId);
     } catch (error) {
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
+        setSelectedSlot(null);
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
         setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
@@ -302,9 +356,65 @@ export function BookingPanel() {
           setNotice("That appointment was taken, but refreshing available slots failed. Search again to refresh available times.");
         }
       } else if (error instanceof ApiError && error.code === "REQUEST_ID_CONFLICT") {
-        setUnresolvedAttempt(null);
-        writeSession(attemptKey, null);
-        setNotice("This booking request expired. Choose an appointment again to continue.");
+        if (attempt.recovery) {
+          try {
+            const saved = await recheckBookingStatus(attempt);
+            if (saved) {
+              completeBooking(saved, attempt.slotId);
+              return;
+            }
+          } catch {
+            // Keep the recovery attempt available when its status cannot be verified.
+          }
+          setUnresolvedAttempt(attempt);
+          writeSession(attemptKey, attempt);
+          setNotice("This request may have been saved with earlier details. Retry status or discard this attempt before choosing another time.");
+          requestAnimationFrame(() => unresolvedHeading.current?.focus());
+        } else {
+          setUnresolvedAttempt(null);
+          writeSession(attemptKey, null);
+          setNotice("This booking request expired. Choose an appointment again to continue.");
+        }
+      } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
+        const recoveryAttempt = { ...attempt, recovery: true };
+        setUnresolvedAttempt(recoveryAttempt);
+        writeSession(attemptKey, recoveryAttempt);
+        const originalSearch = attempt.searchFilters ?? lastSearch.current ?? filters;
+        const searchToRecover = {
+          ...originalSearch,
+          area: canonicalAreaId(originalSearch.area) ?? canonicalAreaId(attempt.area) ?? initialFilters.area
+        };
+        try {
+          const refreshedSlots = await fetchSlots(searchToRecover);
+          const retrySlot = refreshedSlots.find((slot) => slot.slotId === attempt.slotId);
+          if (!retrySlot) {
+            const saved = await recheckBookingStatus(recoveryAttempt);
+            if (saved) {
+              completeBooking(saved, attempt.slotId);
+              return;
+            }
+            setSelectedSlot(null);
+            setNotice("This appointment no longer appears open. Its booking status is still unresolved; retry status or discard this attempt.");
+            requestAnimationFrame(() => unresolvedHeading.current?.focus());
+            return;
+          }
+          setFilters(searchToRecover);
+          setSelectedSlot(retrySlot);
+          setGuest({ name: "", contact: "" });
+          setNotice("This booking was not saved. Re-enter guest details to confirm it with the same request.");
+        } catch {
+          setRefreshFailed(true);
+          setNotice("This booking was not saved, but MediCore could not recheck the appointment. Retry status or search again.");
+        }
+      } else if (error instanceof ApiError && error.code === "INVALID_INPUT") {
+        if (attempt.recovery) {
+          setUnresolvedAttempt(attempt);
+          writeSession(attemptKey, attempt);
+        } else {
+          setUnresolvedAttempt(null);
+          writeSession(attemptKey, null);
+        }
+        setNotice("Please correct your guest name and phone number or email, then confirm again.");
       } else {
         setUnresolvedAttempt(attempt);
         writeSession(attemptKey, attempt);
@@ -316,6 +426,27 @@ export function BookingPanel() {
       setBusy(null);
       setPendingSlotId(null);
     }
+  }
+
+  function selectSlot(slot: Slot) {
+    if (unresolvedAttempt && unresolvedAttempt.slotId !== slot.slotId) {
+      setNotice("Resolve the pending booking attempt before choosing another slot.");
+      return;
+    }
+    setSelectedSlot(slot);
+    setGuest({ name: "", contact: "" });
+    setNotice("");
+  }
+
+  async function confirmGuest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedSlot) return;
+    const details = { name: guest.name.trim(), contact: guest.contact.trim() };
+    if (!details.name || !details.contact) {
+      setNotice("Enter your name and one phone number or email to confirm this demo appointment.");
+      return;
+    }
+    await book(selectedSlot.slotId, false, details);
   }
 
   function discardAttempt() {
@@ -349,9 +480,14 @@ export function BookingPanel() {
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
+        <p className="flow-label">Describe when and where you need an appointment, or search with filters.</p>
+        <div className="search-mode-switch" role="group" aria-label="Appointment search method">
+          <button type="button" className={searchMode === "chat" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "chat"} onClick={() => setSearchMode("chat")}>Chat to book</button>
+          <button type="button" className={searchMode === "manual" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "manual"} onClick={openManualSearch}>Manual search</button>
+        </div>
 
         {/* Natural Language AI Intake Section */}
-        <div className="intake-section">
+        {searchMode === "chat" && <div className="intake-section">
           <div className="intake-header">
             <label htmlFor="intake-prompt">
               <strong>Smart intake</strong> <span>(AI assistance)</span>
@@ -487,13 +623,13 @@ export function BookingPanel() {
               <p>{intakeResult.message}</p>
             </div>
           )}
+        </div>}
+
+        {searchMode === "manual" && <><div className="manual-divider" id="manual-search">
+          <span>Manual search · always available</span>
         </div>
 
-        <div className="manual-divider">
-          <span>Or search manually below</span>
-        </div>
-
-        {/* Manual Search Form - Always Usable */}
+        {/* Manual Search Form */}
         <form onSubmit={search}>
           <fieldset disabled={busy !== null}>
             <div className="field">
@@ -551,6 +687,7 @@ export function BookingPanel() {
           <p>Simulated intake · “General physician in Johar Town after 5 pm.”</p>
           {sampleApplied && <p role="status">Sample filters applied. Select Search available slots.</p>}
         </div>
+        </>}
       </section>
 
       <section className="panel results-panel" aria-labelledby="results-heading">
@@ -612,6 +749,16 @@ export function BookingPanel() {
         )}
 
         {notice && <p role="alert" className="notice">{notice}</p>}
+        {selectedSlot && (
+          <form className="guest-form" onSubmit={confirmGuest} aria-labelledby="guest-heading">
+            <h3 id="guest-heading">Confirm as a guest</h3>
+            <p><strong>{selectedSlot.doctorName}</strong> · {formatSlotTime(selectedSlot.startsAt)}</p>
+            <p className="guest-note">Fictional demo only. No account or OTP is required. Your contact detail is not shown in the confirmation.</p>
+            <div className="field"><label htmlFor="guest-name">Your name</label><input id="guest-name" value={guest.name} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, name: event.target.value }))} /></div>
+            <div className="field"><label htmlFor="guest-contact">Phone number or email</label><input id="guest-contact" value={guest.contact} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, contact: event.target.value }))} /></div>
+            <div className="guest-actions"><button className="primary" type="submit" disabled={busy !== null}>{busy === "book" ? "Confirming…" : "Confirm guest booking"}</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => setSelectedSlot(null)}>Choose another slot</button></div>
+          </form>
+        )}
 
         {/* When refreshing fails, offer clear way to search again */}
         {refreshFailed && (
@@ -689,15 +836,13 @@ export function BookingPanel() {
                           ? `Resolve pending booking before choosing ${slot.doctorName}`
                           : `Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`
                       }
-                      onClick={() => {
-                        void book(slot.slotId, isUnresolvedSlot);
-                      }}
+                      onClick={() => isUnresolvedSlot ? void book(slot.slotId, true) : selectSlot(slot)}
                     >
                       {busy === "book" && pendingSlotId === slot.slotId
                         ? "Booking…"
                         : isUnresolvedSlot
                         ? "Retry this slot"
-                        : "Book slot"}
+                        : "Select slot"}
                     </button>
                   </li>
                 );

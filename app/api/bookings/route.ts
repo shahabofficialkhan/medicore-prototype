@@ -5,9 +5,18 @@ export const runtime = "nodejs";
 function isBookingRequest(value: unknown): value is BookingRequest {
   if (!value || typeof value !== "object") return false;
   const request = value as Record<string, unknown>;
-  return ["slotId", "requestId", "patientId"].every(
+  if (!["slotId", "requestId", "patientId"].every(
     (key) => typeof request[key] === "string" && request[key].trim().length > 0
-  );
+  )) return false;
+  if (request.guest === undefined) return true;
+  if (!request.guest || typeof request.guest !== "object") return false;
+  const guest = request.guest as Record<string, unknown>;
+  return typeof guest.name === "string" && guest.name.trim().length >= 2 && guest.name.trim().length <= 100 && typeof guest.contact === "string" && guest.contact.trim().length <= 120 && isContact(guest.contact);
+}
+
+function isContact(value: string) {
+  const contact = value.trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) || /^(?=(?:.*\d){7,})[+\d][\d\s().-]{6,}$/.test(contact);
 }
 
 export async function POST(request: Request) {
@@ -19,7 +28,7 @@ export async function POST(request: Request) {
   }
   if (!isBookingRequest(body)) {
     return Response.json(
-      { error: { code: "INVALID_INPUT", message: "slotId, requestId, and fictional patientId are required." } },
+      { error: { code: "INVALID_INPUT", message: "slotId, requestId, patientId, and valid optional guest details are required." } },
       { status: 400 }
     );
   }
@@ -27,7 +36,9 @@ export async function POST(request: Request) {
   const result = getBookingStore().book({
     slotId: body.slotId.trim(),
     requestId: body.requestId.trim(),
-    patientId: body.patientId.trim()
+    patientId: body.patientId.trim(),
+    guest: body.guest ? { name: body.guest.name.trim(), contact: body.guest.contact.trim() } : undefined
+    ,statusOnly: body.statusOnly === true
   });
   if (result.kind === "confirmed") {
     return Response.json(result.booking, { status: result.created ? 201 : 200 });
@@ -37,6 +48,9 @@ export async function POST(request: Request) {
       { error: { code: "REQUEST_ID_CONFLICT", message: "This request ID was already used for a different slot." } },
       { status: 409 }
     );
+  }
+  if (result.kind === "not_found") {
+    return Response.json({ error: { code: "BOOKING_NOT_FOUND", message: "This booking was not saved. Re-enter guest details to confirm it." } }, { status: 404 });
   }
   return Response.json(
     { error: { code: "SLOT_UNAVAILABLE", message: "This slot is no longer available. Refresh the choices." } },

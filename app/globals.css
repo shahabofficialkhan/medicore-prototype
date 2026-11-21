@@ -179,6 +179,15 @@ input, select { display: block; width: 100%; min-width: 0; min-height: 44px; bor
 .discard-action:hover:not(:disabled) { background: #f4f4f5; }
 
 .notice { border: 1px solid #eecf9f; background: #fff7e9; color: #634315; }
+.flow-label { margin: 10px 0 14px; color: var(--muted); font-size: .88rem; line-height: 1.45; }
+.search-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 16px; }
+.mode-button { min-height: 44px; border: 1px solid #a8c8e2; border-radius: 9px; background: #f8fbff; color: #124c7d; font-weight: 700; }
+.mode-button:hover:not(:disabled) { background: #edf6fd; }
+.mode-button.active { border-color: var(--blue); background: var(--blue); color: var(--white); }
+.guest-form { margin: 0 0 14px; padding: 16px; border: 1px solid #bfdbfe; border-radius: 11px; background: #f8fbff; }
+.guest-form h3, .guest-form p { margin: 0 0 8px; }
+.guest-note { color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.guest-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .action-row { margin-bottom: 14px; }
 .refresh-action { min-height: 40px; padding: 8px 16px; }
 
