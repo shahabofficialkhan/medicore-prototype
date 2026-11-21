@@ -27,6 +27,7 @@ type BookingAttempt = {
   slotId: string;
   patientId: string;
   requestId: string;
+  area?: string;
   doctorName?: string;
   startsAt?: string;
   clinicName?: string;
@@ -103,6 +104,7 @@ export function BookingPanel() {
   const [sampleApplied, setSampleApplied] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
   const [guest, setGuest] = useState<GuestDetails>({ name: "", contact: "" });
+  const [searchMode, setSearchMode] = useState<"chat" | "manual">("chat");
 
   // AI Intake State
   const [intakeMessage, setIntakeMessage] = useState("");
@@ -133,6 +135,11 @@ export function BookingPanel() {
   function updateFilter(name: keyof Filters, value: string) {
     setFilters((previous) => ({ ...previous, [name]: value }));
     setSampleApplied(false);
+  }
+
+  function openManualSearch() {
+    setSearchMode("manual");
+    requestAnimationFrame(() => document.getElementById("area")?.focus());
   }
 
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
@@ -210,6 +217,7 @@ export function BookingPanel() {
         setFilters(nextFilters);
         await fetchSlots(nextFilters);
       } else {
+        if (result.status === "manual_search") openManualSearch();
         setNotice(result.message);
       }
     } catch {
@@ -218,6 +226,7 @@ export function BookingPanel() {
         mode: "simulated",
         message: "AI scheduling intake is currently unavailable. Choose your area and time below to search manually."
       });
+      openManualSearch();
       setNotice("AI scheduling intake is currently unavailable. Use manual search below.");
     } finally {
       activeRequest.current = false;
@@ -256,6 +265,7 @@ export function BookingPanel() {
         slotId,
         patientId: "demo-patient-browser",
         requestId: crypto.randomUUID(),
+        area: selectedSlot?.area,
         doctorName: selectedSlot?.doctorName,
         startsAt: selectedSlot?.startsAt,
         clinicName: selectedSlot?.clinicName,
@@ -316,9 +326,28 @@ export function BookingPanel() {
         writeSession(attemptKey, null);
         setNotice("This booking request expired. Choose an appointment again to continue.");
       } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
-        const retrySlot = slots?.find((slot) => slot.slotId === slotId);
-        if (retrySlot) setSelectedSlot(retrySlot);
-        setNotice("This booking was not saved. Re-enter guest details to confirm it with the same request.");
+        const searchToRecover = {
+          ...(lastSearch.current ?? filters),
+          ...(attempt.area ? { area: attempt.area } : {})
+        };
+        try {
+          const refreshedSlots = await fetchSlots(searchToRecover);
+          const retrySlot = refreshedSlots.find((slot) => slot.slotId === attempt.slotId);
+          if (!retrySlot) {
+            setSelectedSlot(null);
+            setUnresolvedAttempt(null);
+            writeSession(attemptKey, null);
+            setNotice("This appointment is no longer available. Choose another open time.");
+            return;
+          }
+          setFilters(searchToRecover);
+          setSelectedSlot(retrySlot);
+          setGuest({ name: "", contact: "" });
+          setNotice("This booking was not saved. Re-enter guest details to confirm it with the same request.");
+        } catch {
+          setRefreshFailed(true);
+          setNotice("This booking was not saved, but MediCore could not recheck the appointment. Retry status or search again.");
+        }
       } else if (error instanceof ApiError && error.code === "INVALID_INPUT") {
         setUnresolvedAttempt(null);
         writeSession(attemptKey, null);
@@ -388,10 +417,14 @@ export function BookingPanel() {
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
-        <p className="flow-label"><strong>Chat to book</strong> is the default. Describe when and where you need an appointment. <a href="#manual-search">Open Manual search</a></p>
+        <p className="flow-label">Describe when and where you need an appointment, or search with filters.</p>
+        <div className="search-mode-switch" role="group" aria-label="Appointment search method">
+          <button type="button" className={searchMode === "chat" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "chat"} onClick={() => setSearchMode("chat")}>Chat to book</button>
+          <button type="button" className={searchMode === "manual" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "manual"} onClick={openManualSearch}>Manual search</button>
+        </div>
 
         {/* Natural Language AI Intake Section */}
-        <div className="intake-section">
+        {searchMode === "chat" && <div className="intake-section">
           <div className="intake-header">
             <label htmlFor="intake-prompt">
               <strong>Smart intake</strong> <span>(AI assistance)</span>
@@ -527,13 +560,13 @@ export function BookingPanel() {
               <p>{intakeResult.message}</p>
             </div>
           )}
-        </div>
+        </div>}
 
-        <div className="manual-divider" id="manual-search">
+        {searchMode === "manual" && <><div className="manual-divider" id="manual-search">
           <span>Manual search · always available</span>
         </div>
 
-        {/* Manual Search Form - Always Usable */}
+        {/* Manual Search Form */}
         <form onSubmit={search}>
           <fieldset disabled={busy !== null}>
             <div className="field">
@@ -591,6 +624,7 @@ export function BookingPanel() {
           <p>Simulated intake · “General physician in Johar Town after 5 pm.”</p>
           {sampleApplied && <p role="status">Sample filters applied. Select Search available slots.</p>}
         </div>
+        </>}
       </section>
 
       <section className="panel results-panel" aria-labelledby="results-heading">
