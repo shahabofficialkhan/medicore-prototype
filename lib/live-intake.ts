@@ -56,7 +56,12 @@ export async function schedulingIntake(request: IntakeRequest, now = new Date(),
         !fields.every(field => Object.hasOwn(output, field) && (output[field] === null || typeof output[field] === "string"))) return fallback;
     // A missing local preference is not permission to narrow the schedule.
     // Support this additional wording explicitly, with a boundary around the phrase.
-    const kidsDoctor = /\b(?:kids|children)\s+doctor\b/i.test(request.message);
+    // A pediatric filter is supported only by an affirmative request. When
+    // the guest excludes pediatric care, the slot API cannot represent that
+    // exclusion, so don't silently return the model's narrowed results.
+    const kidsDoctor = /\b(?:kids|children)\s+doctor\b/i.test(request.message) &&
+      !/\b(?:not|no|except|excluding|exclude|without)\s+(?:a\s+)?(?:kids|children)\s+doctor\b/i.test(request.message);
+    if (/\b(?:not|no|except|excluding|exclude|without)\s+(?:a\s+)?(?:kids|children)\s+doctor\b/i.test(request.message)) return fallback;
     for (const field of fields) {
       if (local.filters[field] !== undefined) {
         if (local.filters[field] !== output[field]) return fallback;
