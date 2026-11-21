@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { demoAreas, demoSpecialties } from "@/lib/demo-catalog";
 import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
@@ -43,6 +44,7 @@ const sampleFilters: Filters = { ...initialFilters, after: "17:00", specialty: "
 const confirmationKey = "medicore-demo-confirmation";
 const attemptKey = "medicore-demo-booking-attempt";
 const searchKey = "medicore-demo-last-search";
+const slotPageSize = 12;
 
 const dateFormatter = new Intl.DateTimeFormat("en-PK", {
   timeZone: "Asia/Karachi",
@@ -89,6 +91,7 @@ async function readResponse<T>(response: Response): Promise<T> {
 export function BookingPanel() {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [visibleSlots, setVisibleSlots] = useState(slotPageSize);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [busy, setBusy] = useState<"search" | "book" | "intake" | null>(null);
   const [pendingSlotId, setPendingSlotId] = useState<string | null>(null);
@@ -137,6 +140,7 @@ export function BookingPanel() {
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[] }>(response);
     setSlots(data.slots);
+    setVisibleSlots(slotPageSize);
     lastSearch.current = searchFilters;
     writeSession(searchKey, searchFilters);
     return data.slots;
@@ -161,7 +165,7 @@ export function BookingPanel() {
     }
   }
 
-  async function runIntake(messageOverride?: string) {
+  async function runIntake(messageOverride?: string, areaPreference?: string) {
     const text = (messageOverride ?? intakeMessage).trim();
     if (!text || activeRequest.current) return;
 
@@ -169,6 +173,7 @@ export function BookingPanel() {
     setBusy("intake");
     setNotice("");
     setIntakeResult(null);
+    setSlots(null);
     setConflictEmpty(false);
     setRefreshFailed(false);
 
@@ -177,7 +182,8 @@ export function BookingPanel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: text
+          message: text,
+          areaPreference
         })
       });
 
@@ -198,12 +204,7 @@ export function BookingPanel() {
         };
         setFilters(nextFilters);
         await fetchSlots(nextFilters);
-      } else if (result.status === "clarify") {
-        setNotice(result.message);
-      } else if (result.status === "handoff") {
-        setSlots(null);
-        setNotice(result.message);
-      } else if (result.status === "manual_search") {
+      } else {
         setNotice(result.message);
       }
     } catch {
@@ -341,6 +342,9 @@ export function BookingPanel() {
     }
   }
 
+  const doctors = new Map(slots?.map((slot) => [`${slot.doctorName} | ${slot.clinicName}`, slot]));
+  const clinics = new Map(slots?.map((slot) => [`${slot.clinicName} | ${slot.area}`, slot]));
+
   return (
     <div className="booking-grid">
       <section className="panel search-panel" aria-labelledby="search-heading">
@@ -443,28 +447,17 @@ export function BookingPanel() {
               <p>{intakeResult.message}</p>
               {intakeResult.missingField === "area" && (
                 <div className="clarify-options">
-                  <button
-                    type="button"
-                    className="clarify-btn"
-                    disabled={busy !== null}
-                    onClick={() => {
-                      updateFilter("area", "johar-town");
-                      void runIntake(`Johar Town ${intakeMessage}`);
-                    }}
-                  >
-                    Select Johar Town
-                  </button>
-                  <button
-                    type="button"
-                    className="clarify-btn"
-                    disabled={busy !== null}
-                    onClick={() => {
-                      updateFilter("area", "gulberg");
-                      void runIntake(`Gulberg ${intakeMessage}`);
-                    }}
-                  >
-                    Select Gulberg
-                  </button>
+                  {demoAreas.map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="clarify-btn"
+                      disabled={busy !== null}
+                      onClick={() => void runIntake(undefined, id)}
+                    >
+                      Select {label}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -490,7 +483,7 @@ export function BookingPanel() {
 
           {intakeResult && intakeResult.status === "manual_search" && (
             <div className="intake-feedback manual-feedback" role="status">
-              <div className="feedback-tag">Manual Search Fallback</div>
+              <div className="feedback-tag">{intakeResult.reason === "booking_help" ? "Booking help" : "Manual Search Fallback"}</div>
               <p>{intakeResult.message}</p>
             </div>
           )}
@@ -506,8 +499,7 @@ export function BookingPanel() {
             <div className="field">
               <label htmlFor="area">Area</label>
               <select id="area" name="area" value={filters.area} onChange={(event) => updateFilter("area", event.target.value)} required>
-                <option value="johar-town">Johar Town</option>
-                <option value="gulberg">Gulberg</option>
+                {demoAreas.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </div>
             <div className="field-pair">
@@ -524,8 +516,7 @@ export function BookingPanel() {
               <label htmlFor="specialty">Specialty <span>(optional)</span></label>
               <select id="specialty" name="specialty" value={filters.specialty} onChange={(event) => updateFilter("specialty", event.target.value)}>
                 <option value="">Any specialty</option>
-                <option value="general-physician">General physician</option>
-                <option value="dermatologist">Dermatologist</option>
+                {demoSpecialties.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
               </select>
             </div>
             <div className="field">
@@ -537,6 +528,13 @@ export function BookingPanel() {
             </button>
           </fieldset>
         </form>
+
+        <details className="sample">
+          <summary className="text-button">Booking help</summary>
+          <p><strong>What do I need?</strong> Choose an area. Add a date, time or specialty if you have a preference.</p>
+          <p><strong>How do I know it worked?</strong> Look for the saved booking reference after you select a slot.</p>
+          <p><strong>What if a slot is taken?</strong> Choose another available time or change the search filters.</p>
+        </details>
 
         <div className="sample">
           <button
@@ -643,48 +641,74 @@ export function BookingPanel() {
         </div>
 
         {slots && slots.length > 0 && !conflictEmpty && (
-          <ul className="slot-list">
-            {slots.map((slot) => {
-              const isUnresolvedSlot = unresolvedAttempt?.slotId === slot.slotId;
-              const isBlockedByOtherAttempt = unresolvedAttempt != null && !isUnresolvedSlot;
+          <>
+            <details className="sample">
+              <summary className="text-button">Doctor and clinic profiles</summary>
+              <p>Fictional profiles for the available appointments below.</p>
+              <h3>Doctors</h3>
+              <ul>
+                {[...doctors].map(([key, doctor]) => (
+                  <li key={key}><strong>{doctor.doctorName}</strong> · {doctor.specialty} · {doctor.clinicName}</li>
+                ))}
+              </ul>
+              <h3>Clinics</h3>
+              <ul>
+                {[...clinics].map(([key, clinic]) => (
+                  <li key={key}><strong>{clinic.clinicName}</strong> · {clinic.area}, Lahore</li>
+                ))}
+              </ul>
+            </details>
+            {slots.length > slotPageSize && (
+              <p role="status">Showing {Math.min(visibleSlots, slots.length)} of {slots.length} available slots.</p>
+            )}
+            <ul className="slot-list">
+              {slots.slice(0, visibleSlots).map((slot) => {
+                const isUnresolvedSlot = unresolvedAttempt?.slotId === slot.slotId;
+                const isBlockedByOtherAttempt = unresolvedAttempt != null && !isUnresolvedSlot;
 
-              return (
-                <li className={`slot ${isUnresolvedSlot ? "slot-unresolved" : ""}`} key={slot.slotId}>
-                  <div>
-                    <h3>{slot.doctorName}</h3>
-                    <p>{slot.specialty} · {slot.clinicName} · {slot.area}</p>
-                    <p className="slot-time">
-                      <time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time>
-                    </p>
-                    {isUnresolvedSlot && (
-                      <p className="slot-pending-label">Verification pending for this slot</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className={`book-action ${isUnresolvedSlot ? "retry-slot-action" : ""}`}
-                    disabled={busy !== null}
-                    aria-label={
-                      isUnresolvedSlot
-                        ? `Retry unconfirmed booking with ${slot.doctorName}`
-                        : isBlockedByOtherAttempt
-                        ? `Resolve pending booking before choosing ${slot.doctorName}`
-                        : `Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`
-                    }
-                    onClick={() => {
-                      void book(slot.slotId, isUnresolvedSlot);
-                    }}
-                  >
-                    {busy === "book" && pendingSlotId === slot.slotId
-                      ? "Booking…"
-                      : isUnresolvedSlot
-                      ? "Retry this slot"
-                      : "Book slot"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                return (
+                  <li className={`slot ${isUnresolvedSlot ? "slot-unresolved" : ""}`} key={slot.slotId}>
+                    <div>
+                      <h3>{slot.doctorName}</h3>
+                      <p>{slot.specialty} · {slot.clinicName} · {slot.area}</p>
+                      <p className="slot-time">
+                        <time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time>
+                      </p>
+                      {isUnresolvedSlot && (
+                        <p className="slot-pending-label">Verification pending for this slot</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={`book-action ${isUnresolvedSlot ? "retry-slot-action" : ""}`}
+                      disabled={busy !== null}
+                      aria-label={
+                        isUnresolvedSlot
+                          ? `Retry unconfirmed booking with ${slot.doctorName}`
+                          : isBlockedByOtherAttempt
+                          ? `Resolve pending booking before choosing ${slot.doctorName}`
+                          : `Book appointment with ${slot.doctorName}, ${formatSlotTime(slot.startsAt)}`
+                      }
+                      onClick={() => {
+                        void book(slot.slotId, isUnresolvedSlot);
+                      }}
+                    >
+                      {busy === "book" && pendingSlotId === slot.slotId
+                        ? "Booking…"
+                        : isUnresolvedSlot
+                        ? "Retry this slot"
+                        : "Book slot"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {visibleSlots < slots.length && (
+              <button className="text-button" type="button" disabled={busy !== null} onClick={() => setVisibleSlots((count) => count + slotPageSize)}>
+                Show more slots
+              </button>
+            )}
+          </>
         )}
       </section>
     </div>

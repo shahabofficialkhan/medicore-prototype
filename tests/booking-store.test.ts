@@ -36,7 +36,9 @@ test("saves a booking and replays the original reference for the same request", 
     assert.equal(replay.created, false);
     if (replay.kind !== "confirmed") return;
     assert.equal(replay.booking.reference, created.booking.reference);
-    assert.deepEqual(store.listSlots({ area: "Johar Town", date: "2030-06-01" }).map((slot) => slot.slotId), ["slot-20300601-02"]);
+    const remaining = store.listSlots({ area: "Johar Town", date: "2030-06-01" });
+    assert.ok(!remaining.some((slot) => slot.slotId === request.slotId));
+    assert.ok(remaining.some((slot) => slot.slotId === "slot-20300601-02"));
   });
 });
 
@@ -96,7 +98,8 @@ test("replenishes the rolling schedule without restarting or resetting reservati
     if (created.kind !== "confirmed") return;
 
     setNow(new Date("2030-06-10T09:00:00+05:00"));
-    const futureSlots = store.listSlots({ area: "Johar Town", date: "2030-06-10", after: "17:00", specialty: "general physician" });
+    const filters = { area: "Johar Town", date: "2030-06-10", after: "17:00", specialty: "general physician" };
+    const futureSlots = store.listSlots(filters);
     assert.deepEqual(futureSlots.map((slot) => slot.slotId), ["slot-20300610-01", "slot-20300610-02"]);
 
     const replay = store.book(request);
@@ -104,6 +107,33 @@ test("replenishes the rolling schedule without restarting or resetting reservati
     if (replay.kind !== "confirmed") return;
     assert.equal(replay.created, false);
     assert.equal(replay.booking.reference, created.booking.reference);
-    assert.deepEqual(store.listSlots({ area: "Johar Town", date: "2030-06-10", after: "17:00" }), futureSlots);
+    assert.deepEqual(store.listSlots(filters), futureSlots);
+  });
+});
+
+
+test("offers distinct PKT slots with useful variation across the fictional catalog", async () => {
+  await withStore((store, setNow) => {
+    setNow(new Date("2030-06-01T08:00:00+05:00"));
+    const areas = ["Johar Town", "Gulberg", "Model Town", "DHA"];
+    const slots = areas.flatMap((area) => store.listSlots({ area }));
+    assert.equal(slots.length, 288);
+    assert.equal(new Set(slots.map((slot) => slot.slotId)).size, 288);
+    assert.equal(new Set(slots.map((slot) => slot.clinicName)).size, 8);
+    assert.equal(new Set(slots.map((slot) => slot.doctorName)).size, 12);
+    assert.equal(new Set(slots.map((slot) => slot.specialty)).size, 4);
+
+    const filtered = store.listSlots({
+      area: "Model Town", date: "2030-06-01", after: "15:00", specialty: "ENT specialist", doctorName: "Taha"
+    });
+    assert.deepEqual(filtered.map(({ startsAt }) => startsAt), [
+      "2030-06-01T16:00:00+05:00", "2030-06-01T19:00:00+05:00"
+    ]);
+
+    const slot = filtered[0];
+    const result = store.book({ slotId: slot.slotId, patientId: "demo-profile", requestId: "demo-profile-booking" });
+    assert.equal(result.kind, "confirmed");
+    assert.deepEqual(store.listSlots({ area: "Model Town", date: "2030-06-01", doctorName: "Taha" }).map((item) => item.slotId),
+      ["slot-20300601-taha-1130", "slot-20300601-taha-1900"]);
   });
 });

@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { demoAreas, demoDoctorName, demoProviders, demoSpecialties } from "./demo-catalog.ts";
 
 export type SlotFilters = {
   area: string;
@@ -96,6 +97,7 @@ function pakistanDate(date: Date, offsetDays = 0): string {
 export class BookingStore {
   private readonly database: DatabaseSync;
   private readonly now: () => Date;
+  private seededWindowStart?: string;
 
   constructor(databasePath: string, now: () => Date = () => new Date()) {
     if (databasePath !== ":memory:") {
@@ -144,9 +146,9 @@ export class BookingStore {
   }
 
   book(request: BookingRequest): BookingResult {
+    this.ensureScheduleWindow();
     this.database.exec("BEGIN IMMEDIATE");
     try {
-      this.ensureScheduleWindow();
       const existing = this.findBookingByRequest(request.patientId, request.requestId);
       if (existing) {
         this.database.exec("COMMIT");
@@ -201,16 +203,38 @@ export class BookingStore {
   }
 
   private ensureScheduleWindow() {
+    const now = this.now();
+    const windowStart = pakistanDate(now);
+    if (this.seededWindowStart === windowStart) return;
+
     const seed = this.database.prepare(`
       INSERT OR IGNORE INTO slots (slot_id, doctor_name, specialty, specialty_key, clinic_name, area, area_key, starts_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    const slots = Array.from({ length: 8 }, (_, offsetDays) => pakistanDate(this.now(), offsetDays)).flatMap((date) => [
-      [`slot-${date.replaceAll("-", "")}-01`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T17:30:00+05:00`],
-      [`slot-${date.replaceAll("-", "")}-02`, "Dr. Amina Example", "General Physician", "general-physician", "Example Clinic", "Johar Town", "johar-town", `${date}T18:00:00+05:00`],
-      [`slot-${date.replaceAll("-", "")}-03`, "Dr. Bilal Example", "Dermatologist", "dermatologist", "Fictional Health Centre", "Gulberg", "gulberg", `${date}T18:15:00+05:00`]
-    ]);
-    for (const slot of slots) seed.run(...slot);
+    const dates = Array.from({ length: 8 }, (_, offsetDays) => pakistanDate(now, offsetDays));
+
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      for (const provider of demoProviders) {
+        const area = demoAreas.find(({ id }) => id === provider.area)!;
+        const specialty = demoSpecialties.find(({ id }) => id === provider.specialty)!;
+        for (const date of dates) {
+          for (const time of provider.times) {
+            const suffix = provider.legacySlotIds?.[time] ?? `${provider.key}-${time.replace(":", "")}`;
+            seed.run(
+              `slot-${date.replaceAll("-", "")}-${suffix}`, demoDoctorName(provider),
+              specialty.label, specialty.id, provider.clinic, area.label, area.id,
+              `${date}T${time}:00+05:00`
+            );
+          }
+        }
+      }
+      this.database.exec("COMMIT");
+      this.seededWindowStart = windowStart;
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   private findBookingByRequest(patientId: string, requestId: string): BookingRow | undefined {
