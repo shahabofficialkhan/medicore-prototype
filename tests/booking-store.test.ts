@@ -59,6 +59,9 @@ test("saves private guest details without exposing them in confirmations and pro
     if (replay.kind !== "confirmed") return;
     assert.equal(replay.booking.reference, created.booking.reference);
     assert.deepEqual(store.book({ ...request, guest: { name: "Changed Fictional", contact: "changed@example.test" } }), { kind: "request_id_conflict" });
+    const recovered = store.book({ slotId: request.slotId, requestId: request.requestId, patientId: request.patientId, statusOnly: true });
+    assert.equal(recovered.kind, "confirmed");
+    if (recovered.kind === "confirmed") assert.equal(recovered.booking.reference, created.booking.reference);
   });
 });
 

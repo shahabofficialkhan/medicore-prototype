@@ -28,6 +28,7 @@ type BookingAttempt = {
   patientId: string;
   requestId: string;
   searchFilters?: Filters;
+  recovery?: boolean;
   // Kept only for recovery of attempts saved by earlier demo versions.
   area?: string;
   doctorName?: string;
@@ -355,10 +356,29 @@ export function BookingPanel() {
           setNotice("That appointment was taken, but refreshing available slots failed. Search again to refresh available times.");
         }
       } else if (error instanceof ApiError && error.code === "REQUEST_ID_CONFLICT") {
-        setUnresolvedAttempt(null);
-        writeSession(attemptKey, null);
-        setNotice("This booking request expired. Choose an appointment again to continue.");
+        if (attempt.recovery) {
+          try {
+            const saved = await recheckBookingStatus(attempt);
+            if (saved) {
+              completeBooking(saved, attempt.slotId);
+              return;
+            }
+          } catch {
+            // Keep the recovery attempt available when its status cannot be verified.
+          }
+          setUnresolvedAttempt(attempt);
+          writeSession(attemptKey, attempt);
+          setNotice("This request may have been saved with earlier details. Retry status or discard this attempt before choosing another time.");
+          requestAnimationFrame(() => unresolvedHeading.current?.focus());
+        } else {
+          setUnresolvedAttempt(null);
+          writeSession(attemptKey, null);
+          setNotice("This booking request expired. Choose an appointment again to continue.");
+        }
       } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
+        const recoveryAttempt = { ...attempt, recovery: true };
+        setUnresolvedAttempt(recoveryAttempt);
+        writeSession(attemptKey, recoveryAttempt);
         const originalSearch = attempt.searchFilters ?? lastSearch.current ?? filters;
         const searchToRecover = {
           ...originalSearch,
@@ -368,7 +388,7 @@ export function BookingPanel() {
           const refreshedSlots = await fetchSlots(searchToRecover);
           const retrySlot = refreshedSlots.find((slot) => slot.slotId === attempt.slotId);
           if (!retrySlot) {
-            const saved = await recheckBookingStatus(attempt);
+            const saved = await recheckBookingStatus(recoveryAttempt);
             if (saved) {
               completeBooking(saved, attempt.slotId);
               return;
@@ -387,8 +407,13 @@ export function BookingPanel() {
           setNotice("This booking was not saved, but MediCore could not recheck the appointment. Retry status or search again.");
         }
       } else if (error instanceof ApiError && error.code === "INVALID_INPUT") {
-        setUnresolvedAttempt(null);
-        writeSession(attemptKey, null);
+        if (attempt.recovery) {
+          setUnresolvedAttempt(attempt);
+          writeSession(attemptKey, attempt);
+        } else {
+          setUnresolvedAttempt(null);
+          writeSession(attemptKey, null);
+        }
         setNotice("Please correct your guest name and phone number or email, then confirm again.");
       } else {
         setUnresolvedAttempt(attempt);
