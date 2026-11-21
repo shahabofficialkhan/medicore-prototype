@@ -54,6 +54,16 @@ export async function schedulingIntake(request: IntakeRequest, now = new Date(),
     const output = JSON.parse(text);
     if (!output || Array.isArray(output) || Object.keys(output).length !== fields.length ||
         !fields.every(field => Object.hasOwn(output, field) && (output[field] === null || typeof output[field] === "string"))) return fallback;
+    // A missing local preference is not permission to narrow the schedule.
+    // Support this additional wording explicitly, with a boundary around the phrase.
+    const kidsDoctor = /\b(?:kids|children)\s+doctor\b/i.test(request.message);
+    for (const field of fields) {
+      if (local.filters[field] !== undefined) {
+        if (local.filters[field] !== output[field]) return fallback;
+      } else if (!(field === "specialty" && output[field] === "pediatrician" && kidsDoctor)) {
+        output[field] = null;
+      }
+    }
     if (!demoAreas.some(area => area.id === output.area)) return fallback;
     if (output.specialty !== null && !demoSpecialties.some(specialty => specialty.id === output.specialty)) return fallback;
     if (output.doctorName !== null && !demoProviders.some(doctor => demoDoctorName(doctor) === output.doctorName)) return fallback;

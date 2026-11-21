@@ -1,5 +1,5 @@
-import { type IntakeRequest } from "@/lib/intake";
-import { schedulingIntake } from "@/lib/live-intake";
+import { type IntakeRequest } from "../../../lib/intake.ts";
+import { schedulingIntake } from "../../../lib/live-intake.ts";
 
 export const runtime = "nodejs";
 
