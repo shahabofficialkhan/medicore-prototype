@@ -27,6 +27,8 @@ type BookingAttempt = {
   slotId: string;
   patientId: string;
   requestId: string;
+  searchFilters?: Filters;
+  // Kept only for recovery of attempts saved by earlier demo versions.
   area?: string;
   doctorName?: string;
   startsAt?: string;
@@ -64,6 +66,11 @@ const timeFormatter = new Intl.DateTimeFormat("en-PK", {
 function formatSlotTime(startsAt: string) {
   const date = new Date(startsAt);
   return `${dateFormatter.format(date)}, ${timeFormatter.format(date)} PKT`;
+}
+
+function canonicalAreaId(value: string | undefined) {
+  const normalized = value?.trim().toLocaleLowerCase();
+  return demoAreas.find(({ id, label }) => id === normalized || label.toLocaleLowerCase() === normalized)?.id;
 }
 
 function readSession<T>(key: string): T | null {
@@ -143,17 +150,49 @@ export function BookingPanel() {
   }
 
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
+    const savedSearch = { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
     const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(searchFilters)) {
+    for (const [name, value] of Object.entries(savedSearch)) {
       if (value.trim()) query.set(name, value.trim());
     }
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[] }>(response);
     setSlots(data.slots);
     setVisibleSlots(slotPageSize);
-    lastSearch.current = searchFilters;
-    writeSession(searchKey, searchFilters);
+    lastSearch.current = savedSearch;
+    writeSession(searchKey, savedSearch);
     return data.slots;
+  }
+
+  function completeBooking(saved: Booking, slotId: string) {
+    setBooking(saved);
+    setSelectedSlot(null);
+    setGuest({ name: "", contact: "" });
+    writeSession(confirmationKey, saved);
+    setUnresolvedAttempt(null);
+    writeSession(attemptKey, null);
+    setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
+    requestAnimationFrame(() => confirmationHeading.current?.focus());
+  }
+
+  async function recheckBookingStatus(attempt: BookingAttempt): Promise<Booking | null> {
+    const response = await fetch("/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        slotId: attempt.slotId,
+        requestId: attempt.requestId,
+        patientId: attempt.patientId,
+        statusOnly: true
+      })
+    });
+    try {
+      const saved = await readResponse<Booking>(response);
+      return saved.status === "confirmed" && saved.reference ? saved : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") return null;
+      throw error;
+    }
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
@@ -265,7 +304,8 @@ export function BookingPanel() {
         slotId,
         patientId: "demo-patient-browser",
         requestId: crypto.randomUUID(),
-        area: selectedSlot?.area,
+        searchFilters: { ...(lastSearch.current ?? filters), area: canonicalAreaId((lastSearch.current ?? filters).area) ?? initialFilters.area },
+        area: canonicalAreaId((lastSearch.current ?? filters).area),
         doctorName: selectedSlot?.doctorName,
         startsAt: selectedSlot?.startsAt,
         clinicName: selectedSlot?.clinicName,
@@ -292,14 +332,7 @@ export function BookingPanel() {
         throw new Error("Unexpected booking response");
       }
 
-      setBooking(saved);
-      setSelectedSlot(null);
-      setGuest({ name: "", contact: "" });
-      writeSession(confirmationKey, saved);
-      setUnresolvedAttempt(null);
-      writeSession(attemptKey, null);
-      setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
-      requestAnimationFrame(() => confirmationHeading.current?.focus());
+      completeBooking(saved, slotId);
     } catch (error) {
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
         setSelectedSlot(null);
@@ -326,18 +359,23 @@ export function BookingPanel() {
         writeSession(attemptKey, null);
         setNotice("This booking request expired. Choose an appointment again to continue.");
       } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
+        const originalSearch = attempt.searchFilters ?? lastSearch.current ?? filters;
         const searchToRecover = {
-          ...(lastSearch.current ?? filters),
-          ...(attempt.area ? { area: attempt.area } : {})
+          ...originalSearch,
+          area: canonicalAreaId(originalSearch.area) ?? canonicalAreaId(attempt.area) ?? initialFilters.area
         };
         try {
           const refreshedSlots = await fetchSlots(searchToRecover);
           const retrySlot = refreshedSlots.find((slot) => slot.slotId === attempt.slotId);
           if (!retrySlot) {
+            const saved = await recheckBookingStatus(attempt);
+            if (saved) {
+              completeBooking(saved, attempt.slotId);
+              return;
+            }
             setSelectedSlot(null);
-            setUnresolvedAttempt(null);
-            writeSession(attemptKey, null);
-            setNotice("This appointment is no longer available. Choose another open time.");
+            setNotice("This appointment no longer appears open. Its booking status is still unresolved; retry status or discard this attempt.");
+            requestAnimationFrame(() => unresolvedHeading.current?.focus());
             return;
           }
           setFilters(searchToRecover);
