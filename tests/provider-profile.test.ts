@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { draftProviderProfile } from "../lib/provider-drafting.ts";
 import {
-  dashboardProfiles, getPublishedProfile, registerProvider, saveProviderProfile, takeDraftCredit
+  authenticate, dashboardProfiles, endProviderSession, getProviderActor, getPublishedProfile,
+  listPublishedProfiles, registerProvider, saveProviderProfile, startProviderSession, takeDraftCredit
 } from "../lib/provider-store.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "medicore-providers-"));
@@ -18,6 +19,10 @@ test("owners edit their own drafts and only an admin updates the public snapshot
   const admin = { id: "admin", role: "admin" } as const;
   assert.ok(doctor && hospital);
   const { id } = dashboardProfiles(doctor)[0];
+  const [hospitalProfile] = dashboardProfiles(hospital);
+  assert.ok(hospitalProfile);
+  assert.notEqual(hospitalProfile.id, id);
+  assert.deepEqual(dashboardProfiles(hospital).map(profile => profile.id), [hospitalProfile.id]);
   const fields = {
     name: "Example Doctor", area: "Johar Town", specialty: "General Practice",
     description: "Original profile", theme: "teal", photo: ""
@@ -26,15 +31,39 @@ test("owners edit their own drafts and only an admin updates the public snapshot
   assert.equal(saveProviderProfile(hospital, id, fields, false), false);
   assert.equal(saveProviderProfile(doctor, id, fields, true), true);
   assert.equal(getPublishedProfile(id), null);
+  assert.deepEqual(listPublishedProfiles("doctor"), []);
   assert.equal(saveProviderProfile(admin, id, fields, true), true);
   assert.equal(getPublishedProfile(id)?.description, "Original profile");
+  assert.deepEqual(listPublishedProfiles("doctor").map(profile => profile.id), [id]);
 
-  const pending = { ...fields, description: "Pending edit" };
+  const pending = { ...fields, name: "Pending doctor name", description: "Pending edit" };
   assert.equal(saveProviderProfile(doctor, id, pending, false), true);
   assert.equal(dashboardProfiles(doctor)[0].description, "Pending edit");
   assert.equal(getPublishedProfile(id)?.description, "Original profile");
+  assert.equal(listPublishedProfiles("doctor")[0].name, "Example Doctor");
   assert.equal(saveProviderProfile(admin, id, pending, true), true);
   assert.equal(getPublishedProfile(id)?.description, "Pending edit");
+  assert.equal(listPublishedProfiles("doctor")[0].name, "Pending doctor name");
+});
+
+test("provider sessions require a valid sign-in and end on logout", async () => {
+  const email = "session-doctor@example.invalid";
+  const password = "prototype-example-password";
+  const doctor = await registerProvider(email, password, "doctor");
+  assert.ok(doctor);
+
+  assert.equal(getProviderActor(undefined), null);
+  assert.equal(await authenticate(email, "incorrect-example-password"), null);
+  const signedIn = await authenticate(email, password);
+  assert.deepEqual(signedIn, doctor);
+  assert.ok(signedIn);
+
+  const token = startProviderSession(signedIn);
+  const sessionActor = getProviderActor(token);
+  assert.equal(sessionActor?.id, doctor.id);
+  assert.equal(sessionActor?.role, "doctor");
+  endProviderSession(token);
+  assert.equal(getProviderActor(token), null);
 });
 
 test("AI request budget limits each account and the whole prototype", () => {
