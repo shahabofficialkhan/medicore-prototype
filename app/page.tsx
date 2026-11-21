@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BookingPanel } from "./booking-panel";
 
 export default function Home() {
@@ -18,6 +19,12 @@ export default function Home() {
       </div>
 
       <BookingPanel />
+
+      <nav className="site-footer" aria-label="Provider directory">
+        <Link href="/providers">Doctors</Link>
+        <Link href="/providers?kind=hospital">Hospitals</Link>
+        <Link href="/provider-desk">Provider desk</Link>
+      </nav>
 
       <footer className="site-footer">
         <span>MediCore prototype</span>

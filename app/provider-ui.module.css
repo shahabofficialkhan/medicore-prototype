@@ -1,0 +1,75 @@
+.shell {
+  width: min(100% - 2rem, 62rem);
+  margin: 0 auto;
+  padding-bottom: 3rem;
+  overflow-wrap: anywhere;
+}
+
+.shell a { color: #00635d; text-decoration: underline; text-underline-offset: .2em; }
+.shell h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.08; margin: 1.15rem 0 .65rem; }
+.shell h2, .shell h3 { margin: 0 0 .55rem; }
+.shell h2 { font-size: 1.35rem; }
+.shell h3 { font-size: 1.15rem; }
+.shell :focus-visible { outline: 3px solid #2568be; outline-offset: 3px; }
+
+.header, .row, .actions, .tabs, .header nav {
+  display: flex;
+  gap: .85rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.header, .row { justify-content: space-between; }
+.header { padding-block: 1.1rem; border-bottom: 1px solid #cfdfde; margin-bottom: 1.75rem; }
+.shell .brand { text-decoration: none; font-weight: 750; font-size: 1.35rem; }
+.muted { color: #455d68; }
+.tabs { margin: 1rem 0; }
+.tabs [aria-current] { font-weight: 700; }
+.cards { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.card, .profile { background: #fff; border: 1px solid #cfdfde; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.6rem); margin-block: 1rem; min-width: 0; }
+.cards .card { margin: 0; }
+.card p:last-child { margin-bottom: 0; }
+.editor { display: grid; gap: 1rem; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.form { display: grid; gap: .85rem; min-width: 0; }
+fieldset.form { border: 0; padding: 0; margin: 0; }
+.shell label { display: grid; gap: .35rem; font-weight: 600; }
+.shell input, .shell textarea, .shell select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #9db1b7;
+  background: #fff;
+  color: #16282d;
+  border-radius: .5rem;
+  padding: .65rem;
+  font: inherit;
+}
+.shell textarea { resize: vertical; }
+.shell button {
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid #00635d;
+  border-radius: .55rem;
+  padding: .65rem .9rem;
+  min-height: 44px;
+  color: #fff;
+  background: #00635d;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.shell button.secondary { color: #00635d; background: #fff; }
+.shell button:disabled { opacity: .55; cursor: wait; }
+.card > .secondary, .card > .actions { margin-top: .8rem; }
+.error { color: #9e2725; }
+.profile { --accent: #00635d; border-top: 5px solid var(--accent); }
+.profile[data-theme="blue"] { --accent: #2c55a4; }
+.profile[data-theme="plum"] { --accent: #864b95; }
+.profile h1 { margin: .4rem 0; color: var(--accent); }
+.profileTop { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+.photo { object-fit: cover; border-radius: .75rem; }
+.description { white-space: pre-line; }
+
+@media (max-width: 670px) {
+  .editor { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .shell input, .shell textarea, .shell select { font-size: 16px; }
+}
