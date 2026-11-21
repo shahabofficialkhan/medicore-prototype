@@ -1,4 +1,5 @@
-import { processIntake, type IntakeRequest } from "@/lib/intake";
+import { type IntakeRequest } from "../../../lib/intake.ts";
+import { schedulingIntake } from "../../../lib/live-intake.ts";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = processIntake({
+  const result = await schedulingIntake({
     message: body.message.trim(),
     areaPreference: typeof body.areaPreference === "string" ? body.areaPreference.trim() : undefined,
     simulated: Boolean(body.simulated)
