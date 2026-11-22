@@ -16,8 +16,8 @@ const bookings = new BookingStore(databasePath);
 const patients = new PatientStore(databasePath);
 const workspace = new WorkspaceStore(databasePath);
 try {
-  let patient = await patients.register({ name: "Ayesha Demo", email: "patient.demo@example.test", contact: "03000000000", password: "SWCare-Demo-Patient-2026!" });
-  patient ??= await patients.authenticate("patient.demo@example.test", "SWCare-Demo-Patient-2026!");
+  const patient = await patients.register({ name: "Ayesha Demo", email: "patient.demo@example.test", contact: "03000000000", dateOfBirth: "1990-01-01", sex: "female", password: "SWCare-Demo-Patient-2026!" })
+    ?? await patients.authenticate("patient.demo@example.test", "SWCare-Demo-Patient-2026!");
   if (!patient) throw new Error("The fictional demo patient account could not be initialized.");
   const campusSlots = bookings.listSlots({ area: "johar-town", doctorName: "Saad" });
   const slot = campusSlots[0];

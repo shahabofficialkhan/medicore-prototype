@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { demoAreas, demoSpecialties } from "@/lib/demo-catalog";
+import { demoAreas, findDemoPractice } from "@/lib/demo-catalog";
 import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
@@ -49,7 +49,6 @@ class ApiError extends Error {
 }
 
 const initialFilters: Filters = { area: "johar-town", date: "", after: "", specialty: "", doctorName: "" };
-const sampleFilters: Filters = { ...initialFilters, after: "17:00", specialty: "general-physician" };
 const confirmationKey = "medicore-demo-confirmation";
 const appointmentsKey = "swcare-demo-appointments";
 const attemptKey = "medicore-demo-booking-attempt";
@@ -103,7 +102,7 @@ async function readResponse<T>(response: Response): Promise<T> {
   throw new ApiError(body?.error?.message || "SWCare could not complete this request.", body?.error?.code);
 }
 
-export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: Partial<Filters>; presetSlotId?: string }) {
+export function BookingPanel({ compact = false, presetFilters, presetSlotId }: { compact?: boolean; presetFilters?: Partial<Filters>; presetSlotId?: string }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [visibleSlots, setVisibleSlots] = useState(slotPageSize);
@@ -117,18 +116,24 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
   const [unresolvedAttempt, setUnresolvedAttempt] = useState<BookingAttempt | null>(null);
   const [conflictEmpty, setConflictEmpty] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  const [sampleApplied, setSampleApplied] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
   const [guest, setGuest] = useState<GuestDetails>({ name: "", contact: "" });
   const [patientProfile, setPatientProfile] = useState<PatientProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [attendeeChosen, setAttendeeChosen] = useState(false);
   const [attendeeType, setAttendeeType] = useState<Attendee["type"]>("myself");
   const [attendeeName, setAttendeeName] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
-  const [searchMode, setSearchMode] = useState<"chat" | "manual">("chat");
+  const [homeExpanded, setHomeExpanded] = useState(
+    !compact || Boolean(presetSlotId) || Boolean(presetFilters && Object.values(presetFilters).some(Boolean))
+  );
+  const [chatDoctor, setChatDoctor] = useState<string | null>(null);
+  const [homeConfirmation, setHomeConfirmation] = useState("");
 
   // AI Intake State
   const [intakeMessage, setIntakeMessage] = useState("");
+  const [sentMessage, setSentMessage] = useState("");
   const [intakeResult, setIntakeResult] = useState<IntakeResponse | null>(null);
 
   const activeRequest = useRef(false);
@@ -151,7 +156,7 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
         const restored = guestAppointments.length ? guestAppointments : savedBooking ? [savedBooking] : [];
         setUpcomingAppointments(restored.filter((visit) => visit.status === "confirmed" && Date.parse(visit.startsAt) >= Date.now()));
       }
-    }).catch(() => { if (!readSession<string>("swcare-guest-patient")) writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`); });
+    }).catch(() => { if (!readSession<string>("swcare-guest-patient")) writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`); }).finally(() => setProfileLoading(false));
     const savedBooking = readSession<Booking>(confirmationKey);
     if (savedBooking) setBooking(savedBooking);
 
@@ -162,7 +167,6 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
       setFilters(seeded);
       writeSession(searchKey, seeded);
       if (presetSlotId) {
-        setSearchMode("manual");
         void fetchSlots(seeded).catch(() => setNotice("That selected time is unavailable now. Search again for current options."));
       }
     } else if (savedSearch) {
@@ -179,12 +183,6 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
 
   function updateFilter(name: keyof Filters, value: string) {
     setFilters((previous) => ({ ...previous, [name]: value }));
-    setSampleApplied(false);
-  }
-
-  function openManualSearch() {
-    setSearchMode("manual");
-    requestAnimationFrame(() => document.getElementById("area")?.focus());
   }
 
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
@@ -218,12 +216,17 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
     setReceiptBooking(saved);
     setSelectedSlot(null);
     setGuest({ name: "", contact: "" });
-    setAttendeeName(""); setAttendeeType("myself"); setReviewing(false); setIntakeMessage(""); setIntakeResult(null); setSearchMode("chat");
+    setAttendeeName(""); setAttendeeType("myself"); setReviewing(false); setIntakeMessage(""); setIntakeResult(null);
     setFilters(initialFilters); setSlots(null); setNotice("Your demo appointment is saved. Open Appointments to view the receipt.");
     writeSession(confirmationKey, saved);
     setUnresolvedAttempt(null);
     writeSession(attemptKey, null);
     setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
+    if (compact) {
+      setChatDoctor(null);
+      setHomeExpanded(false);
+      setHomeConfirmation("Your appointment is confirmed. Open Appointments to view the reference.");
+    }
     requestAnimationFrame(() => receiptTrigger.current?.focus());
   }
 
@@ -258,29 +261,13 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
     }
   }
 
-  async function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (activeRequest.current) return;
-    activeRequest.current = true;
-    setBusy("search");
-    setSlots(null);
-    setSelectedSlot(null);
-    setNotice("");
-    setConflictEmpty(false);
-    setRefreshFailed(false);
-    try {
-      await fetchSlots(filters);
-    } catch (error) {
-      setNotice(error instanceof ApiError ? error.message : "Search is temporarily unavailable. Try again.");
-    } finally {
-      activeRequest.current = false;
-      setBusy(null);
-    }
-  }
-
   async function runIntake(messageOverride?: string, areaPreference?: string) {
-    const text = (messageOverride ?? intakeMessage).trim();
+    const text = (messageOverride ?? (compact && areaPreference ? sentMessage : intakeMessage)).trim();
     if (!text || activeRequest.current) return;
+    if (compact && !areaPreference) {
+      setSentMessage(text);
+      setIntakeMessage("");
+    }
 
     activeRequest.current = true;
     setBusy("intake");
@@ -319,17 +306,15 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
         setFilters(nextFilters);
         await fetchSlots(nextFilters);
       } else {
-        if (result.status === "manual_search") openManualSearch();
         setNotice(result.message);
       }
     } catch {
       setIntakeResult({
         status: "manual_search",
         mode: "simulated",
-        message: "AI scheduling intake is currently unavailable. Choose your area and time below to search manually."
+        message: "AI scheduling intake is currently unavailable. Please try your request again."
       });
-      openManualSearch();
-      setNotice("AI scheduling intake is currently unavailable. Use manual search below.");
+      setNotice("AI scheduling intake is currently unavailable. Please try your request again.");
     } finally {
       activeRequest.current = false;
       setBusy(null);
@@ -498,9 +483,20 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
       return;
     }
     setSelectedSlot(slot);
+    setAttendeeChosen(false);
     setGuest(patientProfile ? { name: patientProfile.name, contact: patientProfile.contact || patientProfile.email } : { name: "", contact: "" });
     setAttendeeName(""); setAttendeeType("myself"); setReviewing(false);
     setNotice("");
+  }
+
+  function chooseAttendee(type: Attendee["type"]) {
+    setAttendeeType(type);
+    setAttendeeChosen(true);
+    if (!patientProfile) return;
+    const savedContact = patientProfile.contact?.trim() ?? "";
+    const phone = savedContact.includes("@") ? "" : savedContact;
+    setGuest({ name: patientProfile.name, contact: type === "myself" ? phone : savedContact || patientProfile.email });
+    if (type === "myself" && phone) setReviewing(true);
   }
 
   async function confirmGuest(event: FormEvent<HTMLFormElement>) {
@@ -551,18 +547,124 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
   const doctors = new Map(slots?.map((slot) => [`${slot.doctorName} | ${slot.clinicName}`, slot]));
   const clinics = new Map(slots?.map((slot) => [`${slot.clinicName} | ${slot.area}`, slot]));
 
+  if (compact && !homeExpanded) {
+    return (
+      <section className="home-booking-bar" aria-label="Find or book care">
+        <div className="home-header-actions">
+          {!profileLoading && <Link className="home-account-link" href="/patient/profile">{patientProfile ? "My profile" : "Sign in"}</Link>}
+        <button ref={receiptTrigger} type="button" className="home-appointments-button" aria-expanded={receiptOpen || appointmentsListOpen} onClick={openAppointments}>
+          <span aria-hidden="true">▣</span> Appointments
+          {upcomingAppointments.length > 0 && <span className="appointment-count">{upcomingAppointments.length}</span>}
+        </button>
+        </div>
+        {(receiptOpen || appointmentsListOpen) && (
+          <aside className="appointment-drawer" aria-label="Appointment details">
+            <div className="appointment-drawer-header">
+              <h2>Appointment details</h2>
+              <button type="button" aria-label="Close appointment details" onClick={() => { setReceiptOpen(false); setAppointmentsListOpen(false); requestAnimationFrame(() => receiptTrigger.current?.focus()); }}>×</button>
+            </div>
+            {receiptOpen && receiptBooking ? (
+              <div className="appointment-drawer-content">
+                <span className="appointment-status">{receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</span>
+                <h3>{receiptBooking.doctorName}</h3>
+                <p>{receiptBooking.clinicName} · {receiptBooking.area}</p>
+                <p>{formatSlotTime(receiptBooking.startsAt)}</p>
+                <p>Patient · {receiptBooking.attendeeName || "Demo patient"}</p>
+                <p>Consultation fee · PKR {(receiptBooking.consultationFeePKR ?? 1500).toLocaleString()}</p>
+                <p>Reference · {receiptBooking.reference}</p>
+                <a className="drawer-directions" href={`https://maps.google.com/?q=${encodeURIComponent(`${receiptBooking.clinicName}, ${receiptBooking.area}, Lahore`)}`} target="_blank" rel="noreferrer">Get directions</a>
+              </div>
+            ) : upcomingAppointments.length ? (
+              <div className="appointment-drawer-content">
+                <p>Select an appointment to view its details.</p>
+                {upcomingAppointments.map((appointment) => <button className="appointment-list-item" key={appointment.reference} type="button" onClick={() => { setReceiptBooking(appointment); setAppointmentsListOpen(false); setReceiptOpen(true); }}><strong>{appointment.doctorName}</strong><span>{appointment.clinicName} · {formatSlotTime(appointment.startsAt)}</span></button>)}
+              </div>
+            ) : <p className="appointment-drawer-empty">No upcoming appointments.</p>}
+          </aside>
+        )}
+        {homeConfirmation && <p className="home-confirmation" role="status">{homeConfirmation}</p>}
+        <form className="home-intake-form" onSubmit={(event) => { event.preventDefault(); setHomeExpanded(true); void runIntake(); }}>
+          <label className="sr-only" htmlFor="home-intake-prompt">Tell us what you want to find or book</label>
+          <input id="home-intake-prompt" value={intakeMessage} disabled={busy !== null} onChange={(event) => setIntakeMessage(event.target.value)} placeholder="Tell us what you want to find or book." />
+          <button type="submit" aria-label="Find care" disabled={busy !== null || !intakeMessage.trim()}>↑</button>
+        </form>
+      </section>
+    );
+  }
+
+  if (compact) {
+    const matchedDoctors = Array.from(new Map((slots ?? []).map((slot) => [`${slot.doctorName}|${slot.clinicName}`, slot])).values());
+    const visibleSlots = (slots ?? []).filter((slot) => !chatDoctor || slot.doctorName === chatDoctor);
+    const resetChat = () => {
+      setSentMessage("");
+      setHomeExpanded(false);
+      setChatDoctor(null);
+      setSelectedSlot(null);
+      setReviewing(false);
+      setIntakeResult(null);
+      setNotice("");
+      setSlots(null);
+      setIntakeMessage("");
+    };
+    const sendChat = () => {
+      setChatDoctor(null);
+      setSelectedSlot(null);
+      setReviewing(false);
+      void runIntake();
+    };
+    return (
+      <section className="patient-chat" aria-label="Care search">
+        <button className="chat-close" type="button" onClick={resetChat}>Close</button>
+        <div className="chat-content" aria-live="polite">
+          {sentMessage && <p className="chat-message">{sentMessage}</p>}
+          {busy === "intake" && <p className="chat-heading">Finding suitable fictional care options…</p>}
+          {intakeResult?.status === "clarify" && <>
+            <h2 className="chat-heading">{intakeResult.message}</h2>
+            <div className="chat-choices">{intakeResult.missingField === "area" && demoAreas.map(({ id, label }) => <button key={id} type="button" onClick={() => void runIntake(undefined, id)}>{label}</button>)}</div>
+          </>}
+          {intakeResult?.status === "handoff" && <div className="chat-notice"><h2>Care-team handoff</h2><p>{intakeResult.message}</p></div>}
+          {notice && !selectedSlot && !((intakeResult?.status === "clarify" || intakeResult?.status === "handoff") && notice === intakeResult.message) && <p className="chat-notice" role="status">{notice}</p>}
+          {!selectedSlot && !chatDoctor && matchedDoctors.length > 0 && <>
+            <h2 className="chat-heading">Here are available options. Choose a doctor to see times.</h2>
+            <p className="chat-subheading">Fictional demo results · Pakistan time</p>
+            <div className="chat-list">{matchedDoctors.map((doctor) => <button key={doctor.slotId} type="button" className="chat-list-item" onClick={() => setChatDoctor(doctor.doctorName)}><strong>{doctor.doctorName}</strong><span>{doctor.specialty} · {doctor.clinicName}</span><span>PKR {doctor.consultationFeePKR.toLocaleString()} · {doctor.area}{(() => { const distance = findDemoPractice(doctor.doctorName, doctor.clinicName)?.demoDistanceKm; return distance == null ? null : ` · ${distance.toFixed(1)} km from area center (demo)`; })()}</span></button>)}</div>
+          </>}
+          {!selectedSlot && chatDoctor && <>
+            <p className="chat-message chat-message-inline">{chatDoctor}</p>
+            <h2 className="chat-heading">Which time works for you?</h2>
+            <p className="chat-subheading">Availability is checked again when you confirm.</p>
+            <div className="chat-choices">{visibleSlots.map((slot) => <button key={slot.slotId} type="button" onClick={() => selectSlot(slot)}>{formatSlotTime(slot.startsAt).replace(/^.*?, /, "")}</button>)}</div>
+          </>}
+          {selectedSlot && !reviewing && <>
+            <p className="chat-message chat-message-inline">{formatSlotTime(selectedSlot.startsAt)}</p>
+            <h2 className="chat-heading">Who is this appointment for?</h2>
+            <div className="chat-choices"><button type="button" disabled={profileLoading} aria-pressed={attendeeChosen && attendeeType === "myself"} onClick={() => chooseAttendee("myself")}>Myself</button><button type="button" disabled={profileLoading} aria-pressed={attendeeChosen && attendeeType === "someone_else"} onClick={() => chooseAttendee("someone_else")}>Someone else</button></div>
+            {attendeeChosen && <form className="chat-contact-form" onSubmit={confirmGuest}>
+              {attendeeType === "someone_else" && <label>Patient’s full name<input required value={attendeeName} onChange={(event) => setAttendeeName(event.target.value)} /></label>}
+              {!patientProfile && <label>{attendeeType === "someone_else" ? "Booker’s full name" : "Your full name"}<input required value={guest.name} onChange={(event) => setGuest((value) => ({ ...value, name: event.target.value }))} /></label>}
+              <label>{patientProfile && attendeeType === "myself" ? "Phone number" : "Phone number or email"}<input required type={patientProfile && attendeeType === "myself" ? "tel" : "text"} value={guest.contact} onChange={(event) => setGuest((value) => ({ ...value, contact: event.target.value }))} /></label>
+              <button className="chat-primary" type="submit">Continue</button>
+            </form>}
+          </>}
+          {selectedSlot && reviewing && <section className="chat-review" aria-labelledby="review-title"><h2 id="review-title">Review appointment</h2><p><strong>{selectedSlot.doctorName}</strong><br />{selectedSlot.clinicName} · {selectedSlot.area}<br />{formatSlotTime(selectedSlot.startsAt)}<br />Consultation fee · PKR {selectedSlot.consultationFeePKR.toLocaleString()}</p><hr /><p>Patient · {attendeeType === "myself" ? guest.name : attendeeName}<br />Contact · {guest.contact}</p><div><button className="chat-primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button type="button" onClick={() => setReviewing(false)}>Edit</button><button type="button" onClick={() => { setSelectedSlot(null); setChatDoctor(chatDoctor); setReviewing(false); }}>Change time</button></div></section>}
+        </div>
+        <form className="home-intake-form chat-composer" onSubmit={(event) => { event.preventDefault(); sendChat(); }}>
+          <label className="sr-only" htmlFor="chat-prompt">Tell us what you want to find or book</label>
+          <input id="chat-prompt" value={intakeMessage} disabled={busy !== null} onChange={(event) => setIntakeMessage(event.target.value)} placeholder="Tell us what you want to find or book." />
+          <button type="submit" aria-label="Find care" disabled={busy !== null || !intakeMessage.trim()}>↑</button>
+        </form>
+      </section>
+    );
+  }
+
   return (
     <div className="booking-grid">
+      {compact && <button className="booking-close" type="button" onClick={() => { setHomeExpanded(false); setAppointmentsListOpen(false); setReceiptOpen(false); }}>Close</button>}
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
         <p className="flow-label">Describe when and where you need an appointment, or search with filters.</p>
-        <div className="search-mode-switch" role="group" aria-label="Appointment search method">
-          <button type="button" className={searchMode === "chat" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "chat"} onClick={() => setSearchMode("chat")}>Chat to book</button>
-          <button type="button" className={searchMode === "manual" ? "mode-button active" : "mode-button"} aria-pressed={searchMode === "manual"} onClick={openManualSearch}>Manual search</button>
-        </div>
-
         {/* Natural Language AI Intake Section */}
-        {searchMode === "chat" && <div className="intake-section">
+        <div className="intake-section">
           <div className="intake-header">
             <label htmlFor="intake-prompt">
               <strong>Smart intake</strong> <span>(AI assistance)</span>
@@ -694,75 +796,12 @@ export function BookingPanel({ presetFilters, presetSlotId }: { presetFilters?: 
 
           {intakeResult && intakeResult.status === "manual_search" && (
             <div className="intake-feedback manual-feedback" role="status">
-              <div className="feedback-tag">{intakeResult.reason === "booking_help" ? "Booking help" : "Manual Search Fallback"}</div>
+              <div className="feedback-tag">{intakeResult.reason === "booking_help" ? "Booking help" : "Scheduling unavailable"}</div>
               <p>{intakeResult.message}</p>
             </div>
           )}
-        </div>}
-
-        {searchMode === "manual" && <><div className="manual-divider" id="manual-search">
-          <span>Manual search · always available</span>
         </div>
 
-        {/* Manual Search Form */}
-        <form onSubmit={search}>
-          <fieldset disabled={busy !== null}>
-            <div className="field">
-              <label htmlFor="area">Area</label>
-              <select id="area" name="area" value={filters.area} onChange={(event) => updateFilter("area", event.target.value)} required>
-                {demoAreas.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </div>
-            <div className="field-pair">
-              <div className="field">
-                <label htmlFor="date">Date <span>(optional)</span></label>
-                <input id="date" name="date" type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="after">After <span>(PKT)</span></label>
-                <input id="after" name="after" type="time" value={filters.after} onChange={(event) => updateFilter("after", event.target.value)} />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="specialty">Specialty <span>(optional)</span></label>
-              <select id="specialty" name="specialty" value={filters.specialty} onChange={(event) => updateFilter("specialty", event.target.value)}>
-                <option value="">Any specialty</option>
-                {demoSpecialties.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="doctor">Doctor name <span>(optional)</span></label>
-              <input id="doctor" name="doctorName" type="text" value={filters.doctorName} onChange={(event) => updateFilter("doctorName", event.target.value)} />
-            </div>
-            <button className="primary search-action" type="submit">
-              {busy === "search" ? "Searching…" : "Search available slots"}
-            </button>
-          </fieldset>
-        </form>
-
-        <details className="sample">
-          <summary className="text-button">Booking help</summary>
-          <p><strong>What do I need?</strong> Choose an area. Add a date, time or specialty if you have a preference.</p>
-          <p><strong>How do I know it worked?</strong> Look for the saved booking reference after you select a slot.</p>
-          <p><strong>What if a slot is taken?</strong> Choose another available time or change the search filters.</p>
-        </details>
-
-        <div className="sample">
-          <button
-            className="text-button"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => {
-              setFilters(sampleFilters);
-              setSampleApplied(true);
-            }}
-          >
-            Try a sample request
-          </button>
-          <p>Simulated intake · “General physician in Johar Town after 5 pm.”</p>
-          {sampleApplied && <p role="status">Sample filters applied. Select Search available slots.</p>}
-        </div>
-        </>}
       </section>
 
       <section className="panel results-panel" aria-labelledby="results-heading">

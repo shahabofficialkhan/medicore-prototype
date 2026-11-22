@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { demoAreas, demoDoctorName, demoProviders, demoSpecialties } from "./demo-catalog.ts";
+import { demoAreas, demoDoctorName, demoProviders, demoSpecialties, findDemoPractice } from "./demo-catalog.ts";
 
 export type SlotFilters = {
   area: string;
@@ -72,12 +72,12 @@ function toSlot(row: SlotRow): Slot {
     clinicName: row.clinic_name,
     area: row.area,
     startsAt: row.starts_at,
-    consultationFeePKR: feeForSpecialty(row.specialty)
+    consultationFeePKR: findDemoPractice(row.doctor_name, row.clinic_name)?.feePKR ?? feeForSpecialty(row.specialty)
   };
 }
 
 function toBooking(row: BookingRow): Booking {
-  return { status: row.booking_status ?? "confirmed", reference: row.reference, attendeeName: row.attendee_name || row.guest_name || "Demo patient", ...toSlot(row) };
+  return { status: row.booking_status ?? "confirmed", reference: row.reference, attendeeName: row.attendee_name || row.guest_name || "Demo patient", ...toSlot(row), consultationFeePKR: row.consultation_fee_pkr };
 }
 
 function pakistanTimestamp(date: Date): string {
@@ -185,7 +185,7 @@ export class BookingStore {
       this.database
         .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference, guest_name, guest_contact, attendee_type, attendee_name, consultation_fee_pkr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(request.slotId, request.patientId, request.requestId, reference, request.guest?.name ?? null, request.guest?.contact ?? null,
-          request.attendee?.type ?? "myself", request.attendee?.fullName.trim() || request.guest?.name || "Demo patient", feeForSpecialty(slot.specialty));
+          request.attendee?.type ?? "myself", request.attendee?.fullName.trim() || request.guest?.name || "Demo patient", toSlot(slot).consultationFeePKR);
       this.database.exec("COMMIT");
       return { kind: "confirmed", created: true, booking: {
         status: "confirmed", reference, attendeeName: request.attendee?.fullName.trim() || request.guest?.name || "Demo patient", ...toSlot(slot)

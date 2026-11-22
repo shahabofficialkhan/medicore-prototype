@@ -3,10 +3,22 @@ import { BookingPanel } from "../booking-panel";
 
 export default async function PatientHome({ searchParams }: { searchParams: Promise<{ area?: string; doctorName?: string; specialty?: string; date?: string; after?: string; slotId?: string }> }) {
   const params = await searchParams;
-  return <main className="shell sw-shell">
-    <header className="site-header"><Link className="brand" href="/"><span className="brand-mark">+</span> SWCare</Link><nav className="patient-nav" aria-label="Patient navigation"><Link href="/doctors">Doctors</Link><Link href="/hospitals">Hospitals</Link><a href="#appointments">Appointments</a><Link href="/patient/profile">My profile</Link></nav><span className="demo-label"><span />Fictional demo · Lahore</span></header>
-    <section className="sw-patient-hero"><div><p className="eyebrow">Patient home · Fictional Lahore demo</p><h1>Find care around your schedule.</h1><p>Describe what you need, or browse doctors and hospitals. Open times come from the shared demo schedule.</p></div><div className="browse-grid"><Link className="browse-card" href="/doctors"><span aria-hidden="true">✚</span><strong>Doctors</strong><small>Browse specialties and available times</small></Link><Link className="browse-card" href="/hospitals"><span aria-hidden="true">⌂</span><strong>Hospitals</strong><small>Explore the demo campus and roster</small></Link></div></section>
-    <section id="appointments" className="patient-booking"><h2>Chat to book or search</h2><BookingPanel presetFilters={params} presetSlotId={params.slotId} /></section>
-    <footer className="site-footer"><span>SWCare local prototype</span><span>Demo booking only · No real patient information</span></footer>
-  </main>;
+  return (
+    <main className="shell sw-shell patient-choice-shell">
+      <header className="patient-choice-header">
+        <Link className="brand" href="/"><span className="brand-mark" aria-hidden="true">+</span> SWCare</Link>
+      </header>
+      <section className="patient-choice-grid" aria-label="Browse care options">
+        <Link className="patient-choice-card" href="/doctors">
+          <span aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="4"><path d="M25 12a14 14 0 1 0 14 0" /><path d="M25 12v9m14-9v9M32 40v7a9 9 0 0 0 18 0v-4" /><circle cx="54" cy="38" r="7" /></svg></span>
+          <strong>Doctors</strong>
+        </Link>
+        <Link className="patient-choice-card" href="/hospitals">
+          <span aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.5"><path d="M14 54V25h13V12h10v13h13v29M8 54h48M22 34h2m-2 9h2m16-9h2m-2 9h2M29 54V43h6v11m-3-35v7m-4-3h8" /></svg></span>
+          <strong>Hospitals</strong>
+        </Link>
+      </section>
+      <BookingPanel compact presetFilters={params} presetSlotId={params.slotId} />
+    </main>
+  );
 }

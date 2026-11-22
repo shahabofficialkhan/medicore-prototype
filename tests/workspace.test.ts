@@ -14,7 +14,7 @@ test("patient bookings, doctor visits, campus OPD and reports share one database
   const patients = new PatientStore(path);
   const workspace = new WorkspaceStore(path);
   try {
-    const patient = await patients.register({ name: "Demo Patient", email: "patient@example.test", contact: "03001234567", password: "fictional-demo-password" });
+    const patient = await patients.register({ name: "Demo Patient", email: "patient@example.test", contact: "03001234567", dateOfBirth: "1990-01-01", sex: "female", password: "fictional-demo-password" });
     assert(patient);
     const independentSlot = bookings.listSlots({ area: "johar-town", doctorName: "Amina" })[0];
     assert(independentSlot);
@@ -71,7 +71,7 @@ test("patient account session owns the booking even when the client submits anot
     const { getBookingStore } = await import("../lib/booking-store.ts");
     const { POST } = await import("../app/api/bookings/route.ts");
     const patientStore = getPatientStore();
-    const profile = await patientStore.register({ name: "Patient Demo", email: "account@example.test", contact: "demo@example.test", password: "a-long-fictional-password" });
+    const profile = await patientStore.register({ name: "Patient Demo", email: "account@example.test", contact: "demo@example.test", dateOfBirth: "1990-01-01", sex: "male", password: "a-long-fictional-password" });
     assert(profile);
     const token = patientStore.createSession(profile.id);
     const slot = getBookingStore().listSlots({ area: "johar-town", doctorName: "Amina" })[0];

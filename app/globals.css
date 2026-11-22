@@ -432,18 +432,103 @@ input, select { display: block; width: 100%; min-width: 0; min-height: 44px; bor
 
 /* SWCare role entry and patient discovery */
 .entry-shell { width: min(100% - 2rem, 68rem); margin: 0 auto; min-height: 100vh; padding-bottom: 3rem; }
+.entry-choice-shell { display: grid; grid-template-rows: auto auto 1fr; }
+.entry-choice-shell-direct { grid-template-rows: auto 1fr; }
+.entry-header { display: flex; align-items: center; min-height: 5rem; }
+.entry-choice-shell .brand-mark { border-radius: 50%; background: #08776e; }
 .entry-hero { padding: clamp(2.5rem, 8vw, 6rem) 0 2rem; max-width: 58rem; }
 .entry-hero h1, .sw-patient-hero h1 { max-width: 780px; font-size: clamp(2.5rem, 7vw, 5rem); line-height: 1.02; letter-spacing: -.055em; }
 .entry-hero > p:last-child, .sw-patient-hero > div:first-child > p:last-child { max-width: 620px; color: var(--muted); font-size: 1.08rem; line-height: 1.6; }
-.role-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
-.role-card { display: grid; grid-template-columns: 3.5rem 1fr auto; align-items: center; gap: 1rem; min-height: 142px; padding: 1.4rem; border: 1px solid #cbdcda; border-radius: 1.2rem; background: #fff; text-decoration: none; box-shadow: 0 10px 28px #0d514b0a; }
+.role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 22rem)); align-content: center; justify-content: center; gap: 3rem; padding-bottom: 5rem; }
+.role-card { display: grid; aspect-ratio: 1; place-items: center; align-content: center; gap: 1.25rem; padding: 2rem; border: 3px solid #0a9f93; border-radius: 50%; background: #fff; color: inherit; font: inherit; text-align: center; text-decoration: none; box-shadow: 0 0 2rem #1cddd338; }
 .role-card:hover, .browse-card:hover, .directory-card:hover { border-color: #71aaa4; box-shadow: 0 14px 32px #0d514b14; }
 .role-icon, .hospital-mark, .avatar { display: grid; width: 3.2rem; height: 3.2rem; place-items: center; border-radius: .95rem; background: #e1f4f1; color: #08776e; font-size: 1.55rem; }
-.role-card strong, .browse-card strong { display: block; font-size: 1.3rem; }
+.role-card .role-icon { width: 5.5rem; height: 5.5rem; border-radius: 50%; background: transparent; line-height: 1; }
+.role-card .role-icon svg { width: 100%; height: 100%; }
+.role-card strong, .browse-card strong { display: block; font-size: 1.6rem; }
 .role-card small, .browse-card small { display: block; margin-top: .35rem; color: var(--muted); font-size: .9rem; }
 .demo-disclosure { color: var(--muted); font-size: .85rem; line-height: 1.5; margin: 1.5rem 0; }
 .back-link { display: inline-block; margin-top: 1.2rem; color: #08776e; }
 .sw-shell { width: min(100% - 2rem, 72rem); }
+.patient-choice-shell { position: relative; display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; }
+.patient-choice-header { display: flex; align-items: center; min-height: 5rem; }
+.registration-sex { display: flex; gap: .5rem; margin-block: .75rem; padding: 0; border: 0; }
+.registration-sex legend { margin-bottom: .4rem; font-weight: 700; }
+.registration-sex-choice { position: relative; flex: 1; cursor: pointer; }
+.registration-sex-choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.registration-sex-choice span { display: grid; place-items: center; min-height: 44px; border: 1px solid #a9c9c4; border-radius: .6rem; }
+.registration-sex-choice input:checked + span { background: #08776e; color: white; }
+.registration-sex-choice input:focus-visible + span { outline: 2px solid #08776e; outline-offset: 2px; }
+.entry-header, .workspace-brand-actions { display: flex; align-items: center; gap: .8rem; }
+.header-back, .home-account-link { display: inline-flex; align-items: center; min-height: 42px; padding: .4rem .65rem; color: var(--blue); font-size: .88rem; font-weight: 700; text-decoration: none; }
+.header-back:hover, .home-account-link:hover { text-decoration: underline; }
+.home-header-actions { position: absolute; top: 1rem; right: 0; display: flex; align-items: center; gap: .35rem; }
+.home-header-actions .home-appointments-button { position: static; }
+@media (max-width: 420px) {
+  .patient-choice-header { min-height: 7.5rem; align-items: start; padding-top: 1rem; }
+  .home-header-actions { top: 3.75rem; }
+}
+.patient-choice-header .brand-mark { border-radius: 50%; background: #08776e; }
+.patient-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 18rem)); align-content: center; justify-content: center; gap: 2rem; padding-bottom: 4rem; }
+.patient-choice-card { display: grid; aspect-ratio: 1; place-items: center; align-content: center; gap: 1rem; padding: 2rem; border: 3px solid #0a9f93; border-radius: 50%; background: #fff; color: #11243a; text-align: center; text-decoration: none; box-shadow: 0 0 2rem #1cddd338; }
+.patient-choice-card:hover { border-color: #08776e; box-shadow: 0 0 2.4rem #1cddd35c; }
+.patient-choice-card > span { width: 5rem; height: 5rem; color: #08776e; }
+.patient-choice-card svg { width: 100%; height: 100%; }
+.patient-choice-card strong { font-size: 1.45rem; }
+.home-booking-bar { padding: 0 0 2.5rem; }
+.home-appointments-button { position: absolute; top: 1rem; right: 0; display: inline-flex; align-items: center; gap: .55rem; min-height: 42px; padding: .55rem .8rem; border: 1px solid #cbdcda; border-radius: .6rem; background: #fff; color: #11243a; font: inherit; font-weight: 650; }
+.home-appointments-button > span:first-child { color: #08776e; font-size: 1.25rem; }
+.home-intake-form { display: grid; grid-template-columns: 1fr auto; width: min(100%, 44rem); margin: 0 auto; padding: .35rem .4rem .35rem 1rem; border: 1px solid #cbdcda; border-radius: 1rem; background: #fff; }
+.home-intake-form input { min-height: 44px; border: 0; padding: .45rem 0; background: transparent; }
+.home-intake-form input:focus { outline: 0; }
+.home-intake-form button { width: 2.5rem; height: 2.5rem; border: 0; border-radius: 50%; background: #08776e; color: #fff; font-size: 1.4rem; line-height: 1; }
+.home-confirmation { position: absolute; top: 5.5rem; left: 0; max-width: 22rem; margin: 0; padding: .8rem 1rem; border: 1px solid #9bcfc5; border-radius: .7rem; background: #fff; color: #195b4b; }
+.patient-chat { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-rows: 1fr auto; min-height: 100vh; padding-top: 5rem; background: #f4f8f7; }
+.chat-close { position: absolute; top: 1rem; right: 0; min-height: 42px; padding: .55rem .9rem; border: 1px solid #a9c9c4; border-radius: .6rem; background: #fff; color: #08776e; font: inherit; font-weight: 700; }
+.chat-content { width: min(100%, 46rem); margin: auto; padding: 2rem 0 6rem; }
+.chat-message { width: fit-content; max-width: min(100%, 32rem); margin: 0 0 1.8rem auto; padding: .85rem 1.1rem; border-radius: 1rem; background: #e8efee; line-height: 1.5; }
+.chat-message-inline { margin-left: auto; }
+.chat-heading { margin: 0 0 .7rem; font-size: clamp(1.25rem, 3vw, 1.55rem); line-height: 1.35; }
+.chat-subheading { margin: 0 0 1.2rem; color: var(--muted); }
+.chat-list { display: grid; gap: .8rem; }
+.chat-list-item { display: grid; gap: .25rem; width: 100%; padding: 1rem 1.25rem; border: 1px solid #cbdcda; border-radius: .8rem; background: #fff; color: #11243a; text-align: left; font: inherit; }
+.chat-list-item:hover { border-color: #08776e; }
+.chat-list-item strong { font-size: 1.08rem; }.chat-list-item span { color: #405659; }
+.chat-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .8rem; }
+.chat-choices button, .chat-review > div > button { min-height: 48px; padding: .7rem 1rem; border: 1px solid #abc8c4; border-radius: .7rem; background: #fff; color: #08776e; font: inherit; font-weight: 750; }
+.chat-choices button[aria-pressed="true"] { border-color: #08776e; background: #e2f5f1; }
+.chat-contact-form, .chat-review { display: grid; gap: .9rem; width: min(100%, 40rem); margin-top: 1.5rem; padding: 1.2rem; border: 1px solid #cbdcda; border-radius: .85rem; background: #fff; }
+.chat-contact-form label { display: grid; gap: .35rem; }.chat-contact-form input { min-height: 44px; }
+.chat-primary { min-height: 46px; border: 1px solid #08776e; border-radius: .65rem; background: #08776e; color: #fff; font: inherit; font-weight: 750; }
+.chat-review h2, .chat-review p { margin: 0; }.chat-review p { line-height: 1.6; }.chat-review hr { width: 100%; border: 0; border-top: 1px solid #dce6e4; }.chat-review > div { display: flex; flex-wrap: wrap; gap: .6rem; }
+.chat-notice { margin: 0; padding: 1rem; border: 1px solid #f0c684; border-radius: .75rem; background: #fff8eb; color: #704715; line-height: 1.5; }.chat-notice h2, .chat-notice p { margin: 0 0 .4rem; }
+.chat-composer { position: sticky; bottom: 1.5rem; margin-bottom: 1.5rem; }
+.appointment-drawer { position: absolute; z-index: 3; top: 1rem; right: 0; bottom: 1rem; width: min(100%, 24rem); border: 1px solid #cbdcda; border-radius: .75rem; background: #fff; box-shadow: 0 .8rem 2rem #0d514b20; }
+.appointment-drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.5rem; padding: 1rem 1.2rem; border-bottom: 1px solid #e1ebea; }
+.appointment-drawer-header h2 { font-size: 1.25rem; }
+.appointment-drawer-header button { width: 2.25rem; height: 2.25rem; border: 0; background: transparent; color: #11243a; font-size: 2rem; line-height: 1; }
+.appointment-drawer-content { display: grid; gap: 1rem; padding: 1.2rem; }
+.appointment-drawer-content h3, .appointment-drawer-content p { margin: 0; }
+.appointment-drawer-content h3 { font-size: 1.12rem; }
+.appointment-drawer-content p { color: #304548; line-height: 1.5; }
+.appointment-status { width: fit-content; padding: .35rem .65rem; border-radius: 2rem; background: #e2f5f1; color: #08776e; font-size: .86rem; font-weight: 750; }
+.drawer-directions { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border-radius: .55rem; background: #08776e; color: #fff; font-weight: 750; text-decoration: none; }
+.appointment-drawer-empty { padding: 1.2rem; color: var(--muted); }
+.patient-choice-shell:has(.appointment-drawer) {
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  column-gap: 1.25rem;
+}
+.patient-choice-shell:has(.appointment-drawer) > * { grid-column: 1; }
+.patient-choice-shell:has(.appointment-drawer) .home-header-actions { visibility: hidden; }
+.appointment-drawer { bottom: auto; width: min(100%, 22rem); max-height: calc(100dvh - 2rem); overflow: auto; }
+.chat-message { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .patient-choice-shell:has(.appointment-drawer) { grid-template-columns: minmax(0, 1fr); }
+  .appointment-drawer { position: static; width: 100%; max-height: none; margin-bottom: 1rem; }
+}
+.booking-grid { position: relative; }
+.booking-close { position: absolute; top: -3.1rem; right: 0; z-index: 1; min-height: 42px; padding: .55rem .9rem; border: 1px solid #a9c9c4; border-radius: .6rem; background: #fff; color: #08776e; font: inherit; font-weight: 700; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .patient-nav, .workspace-top-actions, .result-actions, .actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .patient-nav a, .workspace-top-actions a { color: #08776e; font-weight: 650; text-decoration: none; }
 .sw-patient-hero { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2rem; align-items: end; padding: 2.5rem 0; }
@@ -551,6 +636,8 @@ input, select { display: block; width: 100%; min-width: 0; min-height: 44px; bor
 
 @media (max-width: 760px) {
   .sw-patient-hero, .profile-layout { grid-template-columns: 1fr; }
+  .patient-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .patient-chat { padding-inline: 1rem; }
   .pick-time-card { position: static; }
   .workspace-layout { grid-template-columns: 1fr; }
   .workspace-sidebar { padding: .7rem 0; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -560,7 +647,12 @@ input, select { display: block; width: 100%; min-width: 0; min-height: 44px; bor
 }
 @media (max-width: 560px) {
   .role-grid, .browse-grid { grid-template-columns: 1fr; }
-  .role-card { min-height: 110px; }
+  .role-grid { align-content: start; justify-items: center; gap: 1.5rem; padding-top: 2rem; }
+  .role-card { width: min(100%, 20rem); }
+  .patient-choice-grid { grid-template-columns: 1fr; align-content: start; justify-items: center; padding-top: 2rem; padding-bottom: 2rem; }
+  .patient-choice-card { width: min(100%, 17rem); }
+  .home-appointments-button { right: 0; }
+  .chat-content { padding-top: 1.5rem; }.chat-close { right: 1rem; }.chat-composer { margin-bottom: 1rem; }
   .site-header { flex-wrap: wrap; padding: .5rem 0; }
   .patient-nav { order: 3; width: 100%; justify-content: space-between; }
   .patient-booking { padding: .75rem; }

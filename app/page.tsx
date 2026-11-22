@@ -1,17 +1,35 @@
 import Link from "next/link";
 
 export default function RoleEntry() {
-  return <main className="entry-shell">
-    <header className="site-header"><Link className="brand" href="/"><span className="brand-mark">+</span> SWCare</Link><span className="demo-label"><span />Fictional demo · Lahore</span></header>
-    <section className="entry-hero">
-      <p className="eyebrow">Care, connected</p>
-      <h1>Good care starts with a clear next step.</h1>
-      <p>Find a nearby doctor, manage a practice, or coordinate care at a hospital campus.</p>
-    </section>
-    <section className="role-grid" aria-label="Choose your workspace">
-      <Link className="role-card" href="/patient"><span className="role-icon" aria-hidden="true">♡</span><span><strong>Patient</strong><small>Find a doctor and book a visit</small></span><span aria-hidden="true">→</span></Link>
-      <Link className="role-card" href="/doctor-entry"><span className="role-icon" aria-hidden="true">✚</span><span><strong>Doctor</strong><small>Continue to a clinical workspace</small></span><span aria-hidden="true">→</span></Link>
-    </section>
-    <p className="demo-disclosure">SWCare prototype · All people, facilities, schedules, and financial entries are fictional demo data.</p>
-  </main>;
+  return (
+    <main className="entry-shell entry-choice-shell entry-choice-shell-direct">
+      <header className="entry-header">
+        <Link className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">+</span>
+          SWCare
+        </Link>
+      </header>
+      <section className="role-grid" aria-label="Choose your workspace">
+        <Link className="role-card" href="/patient">
+          <span className="role-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="4">
+              <circle cx="32" cy="19" r="10" />
+              <path d="M12 55c0-12 9-21 20-21s20 9 20 21" />
+            </svg>
+          </span>
+          <strong>Patient</strong>
+        </Link>
+        <Link className="role-card" href="/doctor-entry">
+          <span className="role-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="4">
+              <path d="M25 12a14 14 0 1 0 14 0" />
+              <path d="M25 12v9m14-9v9M32 40v7a9 9 0 0 0 18 0v-4" />
+              <circle cx="54" cy="38" r="7" />
+            </svg>
+          </span>
+          <strong>Doctor</strong>
+        </Link>
+      </section>
+    </main>
+  );
 }
