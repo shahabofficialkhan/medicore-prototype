@@ -28,7 +28,7 @@ export class PatientStore {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", dateStyle: "short" }).format(new Date());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) || !Number.isFinite(birth.getTime()) || birth.toISOString().slice(0, 10) !== dateOfBirth || dateOfBirth > today || dateOfBirth.startsWith("0000") || (sex !== "male" && sex !== "female")) return null;
     const name = input.name.trim(); const email = input.email.trim().toLowerCase(); const contact = input.contact.trim();
-    if (name.length < 2 || name.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || contact.length > 120 || input.password.length < 4 || input.password.length > 128) return null;
+    if (name.length < 2 || name.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !contact || contact.length > 120 || input.password.length < 4 || input.password.length > 128) return null;
     const id = `patient-${randomUUID()}`; const salt = randomBytes(16).toString("hex"); const derived = await deriveKey(input.password, salt, 64) as Buffer;
     this.database.exec("BEGIN IMMEDIATE");
     try { this.database.prepare("INSERT INTO patient_accounts VALUES (?,?,?,?,?,?)").run(id,email,name,contact,`${salt}:${derived.toString("hex")}`,new Date().toISOString()); }
