@@ -12,7 +12,7 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <h1>{label} in Lahore</h1>
-      <p className={styles.muted}>Published profiles in the fictional MediCore demo.</p>
+      <p className={styles.muted}>Published profiles in the fictional SWCare demo.</p>
       <nav className={styles.tabs} aria-label="Directory">
         <Link aria-current={kind === "doctor" ? "page" : undefined} href="/providers">Doctors</Link>
         <Link aria-current={kind === "hospital" ? "page" : undefined} href="/providers?kind=hospital">Hospitals</Link>

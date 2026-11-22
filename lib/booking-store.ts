@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { demoAreas, demoDoctorName, demoProviders, demoSpecialties } from "./demo-catalog.ts";
+import { demoAreas, demoDoctorName, demoProviders, demoSpecialties, findDemoPractice } from "./demo-catalog.ts";
 
 export type SlotFilters = {
   area: string;
@@ -18,6 +18,7 @@ export type Slot = {
   clinicName: string;
   area: string;
   startsAt: string;
+  consultationFeePKR: number;
 };
 
 export type BookingRequest = {
@@ -25,12 +26,15 @@ export type BookingRequest = {
   requestId: string;
   patientId: string;
   guest?: { name: string; contact: string };
+  attendee?: { type: "myself" | "someone_else"; fullName: string };
   statusOnly?: boolean;
 };
 
 export type Booking = Slot & {
-  status: "confirmed";
+  status: "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show" | "needs_review";
   reference: string;
+  attendeeName: string;
+  consultationFeePKR: number;
 };
 
 export type BookingResult =
@@ -54,6 +58,10 @@ type BookingRow = SlotRow & {
   request_id: string;
   guest_name: string | null;
   guest_contact: string | null;
+  attendee_type: "myself" | "someone_else";
+  attendee_name: string;
+  consultation_fee_pkr: number;
+  booking_status: Booking["status"];
 };
 
 function toSlot(row: SlotRow): Slot {
@@ -63,12 +71,13 @@ function toSlot(row: SlotRow): Slot {
     specialty: row.specialty,
     clinicName: row.clinic_name,
     area: row.area,
-    startsAt: row.starts_at
+    startsAt: row.starts_at,
+    consultationFeePKR: findDemoPractice(row.doctor_name, row.clinic_name)?.feePKR ?? feeForSpecialty(row.specialty)
   };
 }
 
 function toBooking(row: BookingRow): Booking {
-  return { status: "confirmed", reference: row.reference, ...toSlot(row) };
+  return { status: row.booking_status ?? "confirmed", reference: row.reference, attendeeName: row.attendee_name || row.guest_name || "Demo patient", ...toSlot(row), consultationFeePKR: row.consultation_fee_pkr };
 }
 
 function pakistanTimestamp(date: Date): string {
@@ -174,10 +183,13 @@ export class BookingStore {
 
       const reference = `MC-DEMO-${String(this.nextBookingNumber()).padStart(4, "0")}`;
       this.database
-        .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference, guest_name, guest_contact) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(request.slotId, request.patientId, request.requestId, reference, request.guest?.name ?? null, request.guest?.contact ?? null);
+        .prepare("INSERT INTO bookings (slot_id, patient_id, request_id, reference, guest_name, guest_contact, attendee_type, attendee_name, consultation_fee_pkr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(request.slotId, request.patientId, request.requestId, reference, request.guest?.name ?? null, request.guest?.contact ?? null,
+          request.attendee?.type ?? "myself", request.attendee?.fullName.trim() || request.guest?.name || "Demo patient", toSlot(slot).consultationFeePKR);
       this.database.exec("COMMIT");
-      return { kind: "confirmed", created: true, booking: { status: "confirmed", reference, ...toSlot(slot) } };
+      return { kind: "confirmed", created: true, booking: {
+        status: "confirmed", reference, attendeeName: request.attendee?.fullName.trim() || request.guest?.name || "Demo patient", ...toSlot(slot)
+      } };
     } catch (error) {
       try {
         this.database.exec("ROLLBACK");
@@ -190,6 +202,7 @@ export class BookingStore {
 
   private initialize() {
     this.database.exec(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS slots (
         slot_id TEXT PRIMARY KEY,
         doctor_name TEXT NOT NULL,
@@ -207,12 +220,23 @@ export class BookingStore {
         reference TEXT NOT NULL UNIQUE,
         guest_name TEXT,
         guest_contact TEXT,
+        attendee_type TEXT NOT NULL DEFAULT 'myself',
+        attendee_name TEXT NOT NULL DEFAULT '',
+        consultation_fee_pkr INTEGER NOT NULL DEFAULT 2000,
+        booking_status TEXT NOT NULL DEFAULT 'confirmed',
+        booking_source TEXT NOT NULL DEFAULT 'patient_web',
         UNIQUE(patient_id, request_id)
       );
     `);
     const bookingColumns = this.database.prepare("PRAGMA table_info(bookings)").all() as Array<{ name: string }>;
     if (!bookingColumns.some((column) => column.name === "guest_name")) this.database.exec("ALTER TABLE bookings ADD COLUMN guest_name TEXT");
     if (!bookingColumns.some((column) => column.name === "guest_contact")) this.database.exec("ALTER TABLE bookings ADD COLUMN guest_contact TEXT");
+    if (!bookingColumns.some((column) => column.name === "attendee_type")) this.database.exec("ALTER TABLE bookings ADD COLUMN attendee_type TEXT NOT NULL DEFAULT 'myself'");
+    if (!bookingColumns.some((column) => column.name === "attendee_name")) this.database.exec("ALTER TABLE bookings ADD COLUMN attendee_name TEXT NOT NULL DEFAULT ''");
+    if (!bookingColumns.some((column) => column.name === "consultation_fee_pkr")) this.database.exec("ALTER TABLE bookings ADD COLUMN consultation_fee_pkr INTEGER NOT NULL DEFAULT 2000");
+    if (!bookingColumns.some((column) => column.name === "booking_status")) this.database.exec("ALTER TABLE bookings ADD COLUMN booking_status TEXT NOT NULL DEFAULT 'confirmed'");
+    if (!bookingColumns.some((column) => column.name === "booking_source")) this.database.exec("ALTER TABLE bookings ADD COLUMN booking_source TEXT NOT NULL DEFAULT 'patient_web'");
+    this.database.prepare("INSERT OR IGNORE INTO schema_migrations (id,applied_at) VALUES (?,?)").run("booking-attendee-fee-status-v2", new Date().toISOString());
     this.ensureScheduleWindow();
   }
 
@@ -254,7 +278,7 @@ export class BookingStore {
   private findBookingByRequest(patientId: string, requestId: string): BookingRow | undefined {
     return this.database
       .prepare(`
-        SELECT b.reference, b.patient_id, b.request_id, b.guest_name, b.guest_contact, s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
+        SELECT b.reference, b.patient_id, b.request_id, b.guest_name, b.guest_contact, b.attendee_type, b.attendee_name, b.consultation_fee_pkr, b.booking_status, s.slot_id, s.doctor_name, s.specialty, s.clinic_name, s.area, s.starts_at
         FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
         WHERE b.patient_id = ? AND b.request_id = ?
       `)
@@ -279,9 +303,14 @@ export class BookingStore {
   private matchesExistingRequest(existing: BookingRow, request: BookingRequest): boolean {
     if (existing.slot_id !== request.slotId) return false;
     // A retry after a page refresh intentionally carries no guest contact details.
-    if (!request.guest) return true;
-    return existing.guest_name === request.guest.name && existing.guest_contact === request.guest.contact;
+    if (request.guest && (existing.guest_name !== request.guest.name || existing.guest_contact !== request.guest.contact)) return false;
+    if (request.attendee && (existing.attendee_type !== request.attendee.type || existing.attendee_name !== request.attendee.fullName.trim())) return false;
+    return true;
   }
+}
+
+function feeForSpecialty(specialty: string) {
+  return specialty === "Cardiologist" ? 2500 : specialty === "Dermatologist" ? 2200 : specialty === "Pediatrician" ? 1800 : 1500;
 }
 
 function normalize(value: string) {

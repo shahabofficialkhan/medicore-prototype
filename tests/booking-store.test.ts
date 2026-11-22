@@ -18,7 +18,7 @@ function withStore(run: (store: BookingStore, setNow: (next: Date) => void) => v
 
 test("lists only open fictional slots matching the requested filters", async () => {
   await withStore((store) => {
-    const slots = store.listSlots({ area: "Johar Town", date: "2030-06-01", after: "17:00", specialty: "general physician" });
+    const slots = store.listSlots({ area: "Johar Town", date: "2030-06-01", after: "17:00", specialty: "general physician", doctorName: "Amina" });
     assert.deepEqual(slots.map((slot) => slot.slotId), ["slot-20300601-01", "slot-20300601-02"]);
   });
 });
@@ -119,7 +119,7 @@ test("validates impossible date and time filters while allowing an empty valid s
   assert.equal(validateSlotFilters(new URLSearchParams("area=johar-town&date=2030-06-01&after=24:00")).error, "after must use a valid 24-hour HH:MM time.");
 
   await withStore((store) => {
-    const validation = validateSlotFilters(new URLSearchParams("area=Johar%20Town&date=2030-06-01&after=17:00&specialty=dermatologist"));
+    const validation = validateSlotFilters(new URLSearchParams("area=Johar%20Town&date=2030-06-01&after=23:00&specialty=dermatologist"));
     assert.equal(validation.ok, true);
     if (!validation.ok) return;
     assert.deepEqual(store.listSlots(validation.filters), []);
@@ -134,7 +134,7 @@ test("replenishes the rolling schedule without restarting or resetting reservati
     if (created.kind !== "confirmed") return;
 
     setNow(new Date("2030-06-10T09:00:00+05:00"));
-    const filters = { area: "Johar Town", date: "2030-06-10", after: "17:00", specialty: "general physician" };
+    const filters = { area: "Johar Town", date: "2030-06-10", after: "17:00", specialty: "general physician", doctorName: "Amina" };
     const futureSlots = store.listSlots(filters);
     assert.deepEqual(futureSlots.map((slot) => slot.slotId), ["slot-20300610-01", "slot-20300610-02"]);
 
@@ -153,10 +153,15 @@ test("offers distinct PKT slots with useful variation across the fictional catal
     setNow(new Date("2030-06-01T08:00:00+05:00"));
     const areas = ["Johar Town", "Gulberg", "Model Town", "DHA"];
     const slots = areas.flatMap((area) => store.listSlots({ area }));
-    assert.equal(slots.length, 288);
-    assert.equal(new Set(slots.map((slot) => slot.slotId)).size, 288);
-    assert.equal(new Set(slots.map((slot) => slot.clinicName)).size, 8);
-    assert.equal(new Set(slots.map((slot) => slot.doctorName)).size, 12);
+    for (const area of areas) {
+      const options = store.listSlots({ area, date: "2030-06-01", after: "17:00", specialty: "general physician" });
+      assert.equal(new Set(options.map((slot) => slot.doctorName)).size, 5);
+      assert.ok(new Set(options.map((slot) => slot.consultationFeePKR)).size >= 4);
+    }
+    assert.equal(slots.length, 1248);
+    assert.equal(new Set(slots.map((slot) => slot.slotId)).size, 1248);
+    assert.equal(new Set(slots.map((slot) => slot.clinicName)).size, 28);
+    assert.equal(new Set(slots.map((slot) => slot.doctorName)).size, 52);
     assert.equal(new Set(slots.map((slot) => slot.specialty)).size, 4);
 
     const filtered = store.listSlots({

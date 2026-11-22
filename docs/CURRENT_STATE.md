@@ -1,5 +1,15 @@
 # Current state
 
+**Snapshot:** 22 November 2026 PKT. **Local SWCare prototype milestone:** branch `feat/swcare-complete-prototype`, implementation commit `e87e2b71b7be50d9f7125436c25d7f6e994f581c`; no PR or deployment was requested.
+
+- Patient flow update in the current uncommitted worktree: the compact Patient home now follows the documented chat-first flow (composer → focused clarification → provider choice → live slot choice → attendee → review → atomic save → restored home and Appointments drawer). The provider entry now establishes its demo workspace session before navigation, avoiding the previous unauthenticated workspace error. The former patient manual-search UI was removed. `npm run build` and `npm test` passed (31/31); a visual browser rehearsal could not be completed because the local server was not reachable from the sandbox after launch.
+- Verified locally: clean `npm ci` (zero reported vulnerabilities), `npm run build`, and `npm test` (31/31). Production HTTP checks returned 200 for the patient entry, doctor and hospital directories/profiles, and both workspaces. A browser rehearsal completed a fictional guest booking and showed the same reference `MC-DEMO-0003` after refreshing the same tab.
+- Verified with isolated SQLite at `/tmp/swcare-final-smoke/swcare.sqlite`: patient booking `MC-DEMO-0002` appeared in Dr. Amina’s workspace; check-in/completion changed the patient activity to completed. A hospital reception user saw seeded campus booking `MC-DEMO-0001`, completed it, and the admin report reflected the visit. All three rows remained after restarting the production server.
+- The production app is running at `http://localhost:3341` against that temporary fictional database. Port 3200 and the existing worktree were left untouched.
+- This is a local prototype, not production access control: workspace role selection is intentionally open. The hospital fixture has one campus. Staff/shift editing, leave/coverage requests, blocked-time and slot-close controls, cancellation/no-show, ledger review actions, ownership verification for guests across devices, speech intake, and full Urdu/Roman Urdu/Punjabi/Pashto support remain incomplete. Patient intake remains simulated by default; live OpenAI behavior was not tested in this milestone.
+- The supplied design document provided mockups but no separate logo or reusable portrait assets. SWCare currently uses a temporary wordmark and fictional initials for portraits. Physical phone and screen-reader audits were not run.
+- **Next action:** review the local branch and decide which remaining prototype gaps should be prioritized before any external release.
+
 **Snapshot:** 21 November 2026 PKT.
 
 - Product scope agreed: nearby doctor search, clinic-controlled open slots, click-to-confirm booking, saved reference, slot-conflict behavior, and natural-language scheduling intake.

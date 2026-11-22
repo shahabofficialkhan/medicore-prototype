@@ -163,7 +163,7 @@ export function ProviderDesk() {
             <div className={styles.form}>
               <label>Fictional business details<textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} rows={5} disabled={busy}
                 aria-describedby="profile-notes-help" placeholder="Name: Example Clinic&#10;Area: Johar Town&#10;Services: General practice&#10;About: A clinic with afternoon appointments." /></label>
-              <p className={styles.muted} id="profile-notes-help">Use fictional business details. When configured, MediCore sends these notes to OpenAI to draft the listing.</p>
+              <p className={styles.muted} id="profile-notes-help">Use fictional business details. When configured, SWCare sends these notes to OpenAI to draft the listing.</p>
               <button disabled={busy || !notes.trim()} onClick={() => void run({ action: "draft", notes, kind: profile.kind })}>
                 {busy ? "Working…" : "Generate draft"}
               </button>

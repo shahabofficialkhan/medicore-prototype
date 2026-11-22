@@ -1,4 +1,5 @@
-import { type BookingRequest, getBookingStore } from "@/lib/booking-store";
+import { type BookingRequest, getBookingStore } from "../../../lib/booking-store.ts";
+import { getPatientStore } from "../../../lib/patient-store.ts";
 
 export const runtime = "nodejs";
 
@@ -8,10 +9,14 @@ function isBookingRequest(value: unknown): value is BookingRequest {
   if (!["slotId", "requestId", "patientId"].every(
     (key) => typeof request[key] === "string" && request[key].trim().length > 0
   )) return false;
-  if (request.guest === undefined) return true;
-  if (!request.guest || typeof request.guest !== "object") return false;
-  const guest = request.guest as Record<string, unknown>;
-  return typeof guest.name === "string" && guest.name.trim().length >= 2 && guest.name.trim().length <= 100 && typeof guest.contact === "string" && guest.contact.trim().length <= 120 && isContact(guest.contact);
+  let validGuest = request.guest === undefined;
+  if (request.guest && typeof request.guest === "object") {
+    const guest = request.guest as Record<string, unknown>;
+    validGuest = typeof guest.name === "string" && guest.name.trim().length >= 2 && guest.name.trim().length <= 100 && typeof guest.contact === "string" && guest.contact.trim().length <= 120 && isContact(guest.contact);
+  } else if (request.guest !== undefined) return false;
+  const attendee = request.attendee as Record<string, unknown> | undefined;
+  const validAttendee = attendee === undefined || (attendee && ["myself", "someone_else"].includes(String(attendee.type)) && typeof attendee.fullName === "string" && attendee.fullName.trim().length >= 2 && attendee.fullName.trim().length <= 100);
+  return validGuest && validAttendee;
 }
 
 function isContact(value: string) {
@@ -32,13 +37,16 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const patient = getPatientStore().actorFromRequest(request);
 
   const result = getBookingStore().book({
     slotId: body.slotId.trim(),
     requestId: body.requestId.trim(),
-    patientId: body.patientId.trim(),
-    guest: body.guest ? { name: body.guest.name.trim(), contact: body.guest.contact.trim() } : undefined
-    ,statusOnly: body.statusOnly === true
+    // A signed-in account owns its booking identity; ignore a client-submitted owner ID.
+    patientId: patient?.id ?? body.patientId.trim(),
+    guest: body.guest ? { name: body.guest.name.trim(), contact: body.guest.contact.trim() } : undefined,
+    attendee: body.attendee ? { type: body.attendee.type, fullName: body.attendee.fullName.trim() } : undefined,
+    statusOnly: body.statusOnly === true
   });
   if (result.kind === "confirmed") {
     return Response.json(result.booking, { status: result.created ? 201 : 200 });
