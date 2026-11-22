@@ -6,7 +6,7 @@ export function ProviderFrame({ children }: { children: ReactNode }) {
   return (
     <main className={styles.shell}>
       <header className={styles.header}>
-        <Link className={styles.brand} href="/">MediCore</Link>
+        <Link className={styles.brand} href="/">SWCare</Link>
         <nav aria-label="Provider navigation">
           <Link href="/providers">Doctors</Link>
           <Link href="/providers?kind=hospital">Hospitals</Link>

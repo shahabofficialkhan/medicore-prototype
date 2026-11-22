@@ -26,7 +26,7 @@ type DemoProvider = {
 export const demoProviders: readonly DemoProvider[] = [
   { key: "amina", firstName: "Amina", area: "johar-town", specialty: "general-physician", clinic: "Example Clinic", times: ["10:00", "17:30", "18:00"], legacySlotIds: { "17:30": "01", "18:00": "02" } },
   { key: "hira", firstName: "Hira", area: "johar-town", specialty: "pediatrician", clinic: "Example Clinic", times: ["10:30", "14:00", "17:45"] },
-  { key: "saad", firstName: "Saad", area: "johar-town", specialty: "ent-specialist", clinic: "Canal Demo Clinic", times: ["11:00", "15:00", "19:00"] },
+  { key: "saad", firstName: "Saad", area: "johar-town", specialty: "ent-specialist", clinic: "Demo Community Hospital", times: ["11:00", "15:00", "19:00"] },
   { key: "bilal", firstName: "Bilal", area: "gulberg", specialty: "dermatologist", clinic: "Fictional Health Centre", times: ["11:00", "18:15", "19:00"], legacySlotIds: { "18:15": "03" } },
   { key: "zara", firstName: "Zara", area: "gulberg", specialty: "general-physician", clinic: "Fictional Health Centre", times: ["09:30", "14:30", "18:30"] },
   { key: "omar", firstName: "Omar", area: "gulberg", specialty: "pediatrician", clinic: "Main Boulevard Demo Clinic", times: ["10:00", "13:30", "17:30"] },

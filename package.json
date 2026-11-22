@@ -10,7 +10,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/booking-store.test.ts tests/intake.test.ts",
+    "test": "node --test tests/*.test.ts",
+    "demo:seed": "node scripts/seed-demo.ts",
+    "demo:reset": "node scripts/seed-demo.ts --reset",
     "test:booking": "node --test tests/booking-store.test.ts",
     "test:intake": "node --test tests/intake.test.ts"
   },

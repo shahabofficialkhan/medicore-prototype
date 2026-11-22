@@ -1,45 +1,60 @@
-# Proposed shared API contract
+# SWCare local prototype API and shared-store contract
 
-Review the examples at bootstrap, then commit the agreed version before dividing the build. These routes are a contract, not evidence of implementation.
+SWCare is the current product name; MediCore remains the repository and legacy demo name. All sample values are fictional. Node.js/SQLite uses one file selected by `MEDICORE_DATABASE_PATH` (default `data/medicore-demo.sqlite`). The booking store owns current slot availability and reservations. Provider and hospital operations query and update the same booking rows.
 
-| Route | Input | Success | Recoverable case |
-| --- | --- | --- | --- |
-| POST /api/intake | JSON message and optional area preference | Structured scheduling filters | Clarification, care-team handoff, or manual fallback |
-| GET /api/slots | Area and optional date, time, doctor name or specialty | Ordered array of open slots | Empty array or a clear input error |
-| POST /api/bookings | Slot ID, stable request ID and fictional patient ID | Saved booking and reference | Slot conflict or reused request ID with different payload |
+## Patient scheduling
 
-## Intake example
+| Route | Input | Success | Recoverable outcomes |
+|---|---|---|---|
+| `POST /api/intake` | `{ "message": "...", "areaPreference"?: "..." }` | `ready` with validated search filters, local/simulated by default | `clarify`, `handoff`, `manual_search`; opt-in OpenAI extraction falls back to Manual search for failures |
+| `GET /api/slots?area=...` | Required area, optional date/time, doctor and specialty filters | `{ "slots": [...] }`, ordered by PKT time; includes the server fee snapshot for display | `400 INVALID_INPUT`; valid no-match request returns an empty array |
+| `POST /api/bookings` | Slot, stable request ID, legacy patient ID, optional guest contact, optional attendee | `201` new save; `200` same-owner/same-request replay with saved receipt | `400 INVALID_INPUT`; `409 SLOT_UNAVAILABLE`; `409 REQUEST_ID_CONFLICT`; `404 BOOKING_NOT_FOUND` for status-only miss |
+| `GET/POST /api/patient` | HttpOnly patient session; POST register/login/logout | Private profile/activity or session creation | `401` invalid credentials; `400` invalid registration |
 
-Input:
-
-```json
-{"message":"General physician near Johar Town today after 5 p.m."}
-```
-
-Output with an illustrative clock set to 22 November 2026 in PKT:
+Booking request example:
 
 ```json
-{"status":"ready","filters":{"area":"johar-town","date":"2026-11-22","after":"17:00","specialty":"general-physician"}}
+{
+  "slotId": "slot-YYYYMMDD-saad-1100",
+  "requestId": "request-demo-01",
+  "patientId": "guest-browser-session-id",
+  "guest": { "name": "Ayesha Demo", "contact": "03000000000" },
+  "attendee": { "type": "someone_else", "fullName": "Family Demo" }
+}
 ```
 
-Alternatives: `{"status":"clarify","message":"Which area should I search?"}` or `{"status":"manual_search","message":"Choose the area and time below."}`. Clinical input may receive a `handoff` state if that preview is implemented. Keep the scheduling response structured. The server validates extracted fields and resolves relative times using the PKT clock.
+For signed-in patient requests, the server binds ownership to the HttpOnly account session and ignores a caller-supplied owner ID. Guest requests use a browser-session identifier stored with the pending attempt; the receipt details are held in that browser session. The same transaction reserves one slot and stores the reference, owner, attendee, confirmed fee, and booking source. Contact details never appear in the receipt response. Booking references alone do not provide an authenticated account’s booking history.
 
-## Slot search example
+The booking response contains `status`, `reference`, `slotId`, `doctorName`, `specialty`, `clinicName`, `area`, `startsAt` (PKT with `+05:00`), `attendeeName`, and `consultationFeePKR`. Historical booking rows are retained when provider workspace actions record visit outcomes. Replaying an existing request returns the existing reference and current visit status.
 
-`GET /api/slots?area=johar-town&date=2026-11-22&after=17:00&specialty=general-physician`
+## Provider and campus operations
 
-```json
-{"slots":[{"slotId":"slot-01","doctorName":"Dr. Amina Example","specialty":"General Physician","clinicName":"Example Clinic","area":"Johar Town","startsAt":"2026-11-22T17:30:00+05:00"}]}
+| Route | Access | Purpose |
+|---|---|---|
+| `POST /api/workspace` `{action:"demo_login",role}` | Creates a fictional workspace session for one of `doctor`, `hospital_admin`, `reception`, `finance` | Local demo role selection only |
+| `GET /api/workspace?section=today|appointments|calendar|availability|transactions|doctors|opd|staff|finance|reports|assistant` | HttpOnly workspace session; server checks role and filters records by doctor or campus | Dashboard, visit queue, affiliation, staffing, ledger, and scoped reporting |
+| `POST /api/workspace` `{action:"check_in"|"complete",slotId}` | Doctor assigned to the visit, hospital administrator, or campus reception; the query must also match that doctor/campus | Records an allowed visit-state transition and activity event |
+| `POST /api/workspace` `{action:"approve"|"request_changes",doctorName}` | Main-campus hospital administrator only | Updates the fictional affiliation; approval publishes campus schedule rows and roster visibility |
+| `POST /api/workspace` `{action:"publish_slots",date,start,end,duration}` | Independent doctor only | Validates the range/overlap and publishes slots to the shared schedule |
+| `POST /api/workspace` `{action:"add_walkin",patientLabel,department,doctorName}` | Main-campus reception or administrator | Creates a fictional outpatient walk-in without a reservation |
+
+Workspace sessions are opaque random tokens, hashed in SQLite, and returned as HttpOnly, SameSite=Lax cookies. Server handlers do not trust a role in the URL or client payload. The workspace role selector is intentionally open for prototype review, so this is not production authentication. Real credential verification, hospital identity, deployment security hardening, and actual campus onboarding are separate work.
+
+## Shared records and invariants
+
+- `slots` contain the canonical provider, specialty, clinic, area, PKT start time, and schedule identity. The local rolling schedule uses fictional entries.
+- `bookings` contain one row per reserved slot and a unique owner/request pair. `BEGIN IMMEDIATE` plus SQLite uniqueness protects competing saves.
+- Booking rows retain the attendee and confirmed fee snapshot. The booker’s contact is private and excluded from provider list responses and receipts.
+- `booking_status` starts as `confirmed`; authorized workspace operations record `checked_in` then `completed`. `visit_events` record the actor role/ID, action, and PKT timestamp.
+- Patient profile activity, doctor visit queues, hospital OPD queues, visit reports, and patient billing rows read this same SQLite file.
+- The demo hospital is `Demo Community Hospital` at the Main campus in Johar Town. Approved affiliations filter the public hospital roster; the pending fictional affiliation stays private until an admin approval action.
+- Demo payroll/payout entries and locally recorded consultation billing are accounting examples only. No money moves and no messages are sent.
+
+## Demo database
+
+```bash
+npm run demo:seed   # idempotent seed on the configured local file
+npm run demo:reset  # reset only that configured local file, then seed it
 ```
 
-## Booking example
-
-```json
-{"slotId":"slot-01","requestId":"req-demo-01","patientId":"demo-patient-01"}
-```
-
-```json
-{"status":"confirmed","reference":"MC-DEMO-0001","slotId":"slot-01","doctorName":"Dr. Amina Example","clinicName":"Example Clinic","startsAt":"2026-11-22T17:30:00+05:00"}
-```
-
-Use HTTP 201 for a new booking and HTTP 200 for a successful same-request replay. Use HTTP 409 with `SLOT_UNAVAILABLE` when another request has taken the slot and refresh availability. Use HTTP 409 with `REQUEST_ID_CONFLICT` if the same patient/request key is reused with a different slot. Invalid input receives HTTP 400. Treat patient ID as fictional demo input. Persist the booking and the scoped request ID in one transaction. An actual database uniqueness rule must protect the active reservation for each slot.
+Use a temporary `MEDICORE_DATABASE_PATH` to isolate verification. Never include SQLite files, `.env.local`, real patient details, or credentials in Git.

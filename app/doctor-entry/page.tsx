@@ -1,0 +1,5 @@
+import Link from "next/link";
+
+export default function DoctorEntry() {
+  return <main className="entry-shell"><header className="site-header"><Link className="brand" href="/"><span className="brand-mark">+</span> SWCare</Link><span className="demo-label"><span />Fictional demo · Lahore</span></header><Link className="back-link" href="/">← Back</Link><section className="entry-hero"><p className="eyebrow">Doctor workspace</p><h1>Where do you practice?</h1><p>Choose the workspace that matches your role. Demo access is simulated for this local prototype.</p></section><section className="role-grid"><Link className="role-card" href="/workspace/doctor"><span className="role-icon">✚</span><span><strong>Independent Doctor</strong><small>Availability, appointments, and visit outcomes</small></span><span>→</span></Link><Link className="role-card" href="/workspace/hospital"><span className="role-icon">⌂</span><span><strong>Hospital</strong><small>Campus approvals, outpatient desk, and reports</small></span><span>→</span></Link></section><p className="demo-disclosure">Prototype access is not identity verification or real clinical authorization.</p></main>;
+}
