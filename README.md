@@ -77,3 +77,7 @@ The suite includes booking integrity, intake, provider profile and workspace int
 ## Design and brand
 
 The supplied UI/UX document includes MediCore screenshot mockups, but the workspace did not include a standalone logo asset. The prototype uses a temporary SWCare wordmark and teal/white styling. The doctor profile places a compact time picker beside the profile on desktop and stacks it on narrow screens.
+
+## DBMS course project
+
+See the [SWCare MySQL team plan](docs/DBMS_TEAM_PLAN.md) for ownership, design checkpoints, and acceptance checks.
