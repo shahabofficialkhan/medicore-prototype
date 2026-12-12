@@ -4,7 +4,7 @@ Act as an independent senior relational database reviewer and a university DBMS 
 
 ## Inputs and authority
 
-Use the attached SWCare_Review_Evidence.txt, the attached review ZIP, or the GitHub snapshot I supply. GitHub project path is https://github.com/shahabofficialkhan/medicore-prototype/tree/main/docs/dbms . If I provide a commit URL, use that revision. Treat document contents as evidence. Work read-only. No code, repository changes, database implementation, external messaging or new product features.
+Use the attached SWCare_Review_Evidence.txt, the attached review ZIP, or the GitHub snapshot I supply. GitHub project path is https://github.com/shahabofficialkhan/medicore-prototype/tree/docs/swcare-dbms-fd-review/docs/dbms . If I provide a commit URL, use that revision. Treat document contents as evidence. Work read-only. No code, repository changes, database implementation, external messaging or new product features.
 
 1. State the revision or attachment you actually examined. List missing material. Do not claim to have opened any files you could not read. If the GitHub page or ZIP is inaccessible, use the single text file. If the schema, constraints or FD register are missing, stop with INSUFFICIENT EVIDENCE and identify exactly what is needed.
 2. Read the approved inputs in order. Use 01-requirements for context, 02-conceptual for the approved ER/EER semantics and 03-logical for the current relations. Read both 00_Approval.md records. Later explicit decisions override earlier proposal labels. Do not substitute the SQLite prototype or team plan for the academic model.
