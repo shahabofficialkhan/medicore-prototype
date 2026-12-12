@@ -1,6 +1,8 @@
-# Execution plan
+# Original prototype execution plan
 
-Use a single private `medicore-prototype` repository with `main` as the integrated branch. Shahab owns pairing, acceptance and merges. One friend can take the independent patient UI task using the agreed sample responses. Codex implements the booking and intake work in focused tasks. Argon reviews a concrete diff for correctness and demo readiness.
+This plan records the initial sprint. See the [current state](CURRENT_STATE.md) for delivered work and the [DBMS team plan](DBMS_TEAM_PLAN.md) for the semester project. Hosting remains a separate decision.
+
+The original plan assumed a private `medicore-prototype` repository. GitHub listed the repository as public on 12 December 2026. Treat branches and pull requests as public. The integration branch is `main`. Shahab owns pairing, acceptance and merges. One friend can take the independent patient UI task using the agreed sample responses. Codex implements the booking and intake work in focused tasks. Argon reviews a concrete diff for correctness and demo readiness.
 
 | Order | Milestone | Owner | Finish line |
 | --- | --- | --- | --- |

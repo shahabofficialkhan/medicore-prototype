@@ -1,4 +1,34 @@
-# Current state
+# SWCare current state
+
+**12 December 2026 PKT** · Reviewed against `main` at `023ec09`, the merge of [PR #13](https://github.com/shahabofficialkhan/medicore-prototype/pull/13). SWCare is the product name. The repository remains `medicore-prototype`.
+
+## Implemented on SQLite
+
+- Patients can browse fictional doctors and hospitals or use simulated scheduling intake. The database owns slot availability and saves the booking before returning a reference. Guests can retrieve the receipt in the same browser session. Signed-in patients have account activity.
+- Independent doctors can publish times and record visits. The demo hospital has one campus with affiliation review, a roster, outpatient check-in and completion, walk-ins and reports. Workspace roles are simulated. Finance entries are examples only.
+- The [API contract](API_CONTRACT.md) covers the shared records. The patient intake route uses the local parser. Provider profile drafting is a separate integration.
+
+## What remains
+
+| Status | Scope |
+| --- | --- |
+| Approved but not built | [Basic inpatient care](PROTOTYPE_REQUIREMENTS.md#basic-inpatient-care) covers admission, general and ICU beds, transfers, discharge and occupancy history. OPD completion never starts a stay. |
+| Planned | The [semester team plan](DBMS_TEAM_PLAN.md) adapts `0f0792d`. No MySQL schema, migration, application adapter or MySQL test run was verified. SQLite remains the runnable backend. |
+| Proposed | [Clinical data, delegated access, fee reporting and additional controls](PROTOTYPE_REQUIREMENTS.md#proposals-and-decisions) await review. The separate public Lahore directory preview is absent from this build. Its listings cannot supply bookable times. |
+| Blocked | The team still needs to settle D1–D8 and choose a shared MySQL version before finalizing policy-dependent design and version-specific SQL. |
+
+**Known booking gap.** After affiliation approval, the hospital's search for Dr. Hira Example returns both Example Clinic and Demo Community Hospital. Filters lack a practice identifier. The review screen and receipt show the selected slot's clinic. No UI or booking behavior changed in this documentation update.
+
+## Local verification
+
+On Node 24.22.0, 32 tests passed and the production build succeeded. A loopback check with isolated fictional SQLite data verified simulated intake, a new booking (201), replay with the same reference (200), conflict (409), removal from open slots, reception check-in and completion, and one completed visit in the campus report. No live AI call, browser usability audit, MySQL run or inpatient test was performed.
+
+**Next action** — Review the [open semester decisions](PROTOTYPE_REQUIREMENTS.md#proposals-and-decisions) with the team and record which proposals to accept.
+
+## Historical milestones
+
+<details>
+<summary>November 2026 notes preserved for context. Server addresses, worktree status and next actions below are historical.</summary>
 
 **Snapshot:** 22 November 2026 PKT. **Local SWCare prototype milestone:** branch `feat/swcare-complete-prototype`, implementation commit `e87e2b71b7be50d9f7125436c25d7f6e994f581c`; no PR or deployment was requested.
 
@@ -19,3 +49,5 @@
 - PR #8 expands the rolling eight-day schedule to four Lahore areas, eight fictional clinics, twelve doctors and four specialties. Intake supports area clarification, conflicting-date prompts and booking help. Search results include doctor and clinic summaries.
 - Internal pitch target: noon PKT on Sunday, 22 November 2026. The official announcement gives Monday, 23 November.
 - Next action: Milestone 4 (Demo Handoff) — run rehearsal on physical phone from stable `main`, record demo video (search, slot selection, saved confirmation, refresh proof, and slot conflict), align pitch deck, and verify signed-out links.
+
+</details>

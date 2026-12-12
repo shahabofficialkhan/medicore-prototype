@@ -6,7 +6,7 @@ SWCare is the current product name; MediCore remains the repository and legacy d
 
 | Route | Input | Success | Recoverable outcomes |
 |---|---|---|---|
-| `POST /api/intake` | `{ "message": "...", "areaPreference"?: "..." }` | `ready` with validated search filters, local/simulated by default | `clarify`, `handoff`, `manual_search`; opt-in OpenAI extraction falls back to Manual search for failures |
+| `POST /api/intake` | `{ "message": "...", "areaPreference"?: "..." }` | `ready` with validated search filters, local/simulated | `clarify`, `handoff`, `manual_search`. The compact patient screen displays a notice. Patients can also browse Doctors or Hospitals. |
 | `GET /api/slots?area=...` | Required area, optional date/time, doctor and specialty filters | `{ "slots": [...] }`, ordered by PKT time; includes the server fee snapshot for display | `400 INVALID_INPUT`; valid no-match request returns an empty array |
 | `POST /api/bookings` | Slot, stable request ID, legacy patient ID, optional guest contact, optional attendee | `201` new save; `200` same-owner/same-request replay with saved receipt | `400 INVALID_INPUT`; `409 SLOT_UNAVAILABLE`; `409 REQUEST_ID_CONFLICT`; `404 BOOKING_NOT_FOUND` for status-only miss |
 | `GET/POST /api/patient` | HttpOnly patient session; POST register/login/logout | Private profile/activity or session creation | `401` invalid credentials; `400` invalid registration |
@@ -49,6 +49,12 @@ Workspace sessions are opaque random tokens, hashed in SQLite, and returned as H
 - Patient profile activity, doctor visit queues, hospital OPD queues, visit reports, and patient billing rows read this same SQLite file.
 - The demo hospital is `Demo Community Hospital` at the Main campus in Johar Town. Approved affiliations filter the public hospital roster; the pending fictional affiliation stays private until an admin approval action.
 - Demo payroll/payout entries and locally recorded consultation billing are accounting examples only. No money moves and no messages are sent.
+
+## Scope limits
+
+Slot filters use area and doctor name without a practice identifier. A search for a doctor working at two sites in one area can return times at both. The receipt identifies the clinic for the saved slot.
+
+Completing an outpatient visit does not admit the patient. No admission, ward, bed or discharge operations exist in this API. See the [planned inpatient requirements](PROTOTYPE_REQUIREMENTS.md#basic-inpatient-care).
 
 ## Demo database
 
