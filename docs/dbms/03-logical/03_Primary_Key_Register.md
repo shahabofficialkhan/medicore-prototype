@@ -57,5 +57,6 @@ All primary key components are mandatory. Dedicated history identifiers preserve
 | CONSULTATION | BOOKING_REFERENCE | R34 • one consultation per booking |
 | UNIT | DEPARTMENT_CODE, BRANCH_CODE | Approved uniqueness decision • one unit per department and branch |
 | SLOT | SESSION_CODE, STARTS_AT | Approved uniqueness decision • one slot start per session |
+| SLOT | SESSION_CODE, ENDS_AT | C18 exact duration and unique start |
 | REGISTRATION | HOSPITAL_CODE, LOCAL_REFERENCE | Approved uniqueness decision • one local reference per hospital |
 | REPORT | ORDER_CODE, VERSION_NUMBER | Approved version identity • one version number per test order |

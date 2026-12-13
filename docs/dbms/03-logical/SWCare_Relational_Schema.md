@@ -555,8 +555,8 @@ SLOT(
 )
 ```
 
-- Candidate keys: (SLOT_CODE) / (SESSION_CODE, STARTS_AT)
-- Alternate keys: (SESSION_CODE, STARTS_AT)
+- Candidate keys: (SLOT_CODE) / (SESSION_CODE, STARTS_AT) / (SESSION_CODE, ENDS_AT)
+- Alternate keys: (SESSION_CODE, STARTS_AT) / (SESSION_CODE, ENDS_AT)
 - Other uniqueness: The composite key is enforced for all stored slots, including history. Each slot has the exact duration declared by its session.
 - Source: Slot • R17, R29, R50 • FR-07, FR-09, FR-15, FR-16, FR-18 • A06, A08, U3
 - F36 (SESSION_CODE) → SESSION (SESSION_CODE) · R17
@@ -930,9 +930,9 @@ OCCUPANCY(
 )
 ```
 
-- Candidate keys: (MOVEMENT_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Candidate keys: (MOVEMENT_CODE) / (STAY_REFERENCE, ENTERED_AT) / (WARD_CODE, BED_NUMBER, ENTERED_AT)
+- Alternate keys: Two derived temporal candidates under C34–C35, counted separately from declared AKs.
+- Other uniqueness: Positive non-overlapping intervals prevent equal starts for a stay or bed.
 - Source: Occupancy • R46, R47, R48 • FR-38, FR-40, FR-41 • A09
 - F64 (STAY_REFERENCE) → ADMISSION (STAY_REFERENCE) · R46
 - F65 (WARD_CODE, BED_NUMBER) → BED (WARD_CODE, BED_NUMBER) · R47

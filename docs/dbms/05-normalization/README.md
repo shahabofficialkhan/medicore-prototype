@@ -1,8 +1,8 @@
 # SWCare normalization review
 
-13 December 2026 · Draft for independent review
+13 December 2026 · Correction submitted for final sign-off
 
-The independent verdict supplied by the project owner approves [PR #15](https://github.com/shahabofficialkhan/medicore-prototype/pull/15) at `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. The [FD evidence](https://github.com/shahabofficialkhan/medicore-prototype/tree/c9b7d6ed56c95abce63ec29addb83429f14f9b15/docs/dbms/04-dependencies) and [original checksums](https://github.com/shahabofficialkhan/medicore-prototype/tree/c9b7d6ed56c95abce63ec29addb83429f14f9b15/docs/dbms/SHA256SUMS) remain frozen. This document records the next analysis. Its conclusions apply to the logical design. No stored data was examined.
+The independent verdict supplied by the project owner approves [PR #15](https://github.com/shahabofficialkhan/medicore-prototype/pull/15) at `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. The linked revision preserves the original 52-key evidence. [Current closures](../04-dependencies/02_Key_Closures.csv) and [current schema](../03-logical/SWCare_Relational_Schema.md) incorporate the owner-confirmed C18 amendment. No stored data was examined.
 
 ## 1NF · One value per attribute
 
@@ -14,9 +14,9 @@ For example, two medicines on prescription P7 occupy T37 rows (P7, 1) and (P7, 2
 
 ## Relation evidence
 
-The first key is the PK. Remaining keys include the two temporal occupancy keys. Non-prime means outside every listed candidate key. A dash means all attributes are prime. The [corrected schema](https://github.com/shahabofficialkhan/medicore-prototype/tree/c9b7d6ed56c95abce63ec29addb83429f14f9b15/docs/dbms/03-logical/SWCare_Relational_Schema.md) supplies the attributes and the [closure CSV](https://github.com/shahabofficialkhan/medicore-prototype/tree/c9b7d6ed56c95abce63ec29addb83429f14f9b15/docs/dbms/04-dependencies/02_Key_Closures.csv) supplies the approved key inventory.
+The first key is the PK. Remaining keys include the two temporal occupancy keys. Non-prime means outside every listed candidate key. A dash means all attributes are prime. The synchronized schema and closure CSV above govern this table.
 
-| Relation | Width | 1NF grain or domain check | Approved keys | Non-prime attributes |
+| Relation | Width | 1NF grain or domain check | Current keys | Non-prime attributes |
 |---|---:|---|---|---|
 | T01 PERSON | 8 | One contact per channel and one postal descriptor per address | (PERSON_CODE) | GIVEN_NAME, FAMILY_NAME, CONTACT_EMAIL, CONTACT_PHONE, STREET, CITY, POSTAL_DETAILS |
 | T02 ACCOUNT | 6 | One login with one credential proof and purpose | (ACCOUNT_CODE) / (LOGIN) | CREDENTIAL_PROOF, LOGIN_PURPOSE, ACCOUNT_STATE, PERSON_CODE |
@@ -43,7 +43,7 @@ The first key is the PK. Remaining keys include the two temporal occupancy keys.
 | T23 AFFILIATION_REVIEW | 6 | One review action per event with optional reason | (REVIEW_EVENT_CODE) | AFFILIATION_CODE, REVIEW_ACTION, REVIEWER, REVIEWED_AT, REASON |
 | T24 PLACEMENT | 5 | One unit assignment per placement interval | (PLACEMENT_CODE) | VALID_FROM, ENDS_AT, AFFILIATION_CODE, UNIT_CODE |
 | T25 SESSION | 8 | One schedule interval with one slot duration | (SESSION_CODE) | STARTS_AT, ENDS_AT, MODE, SLOT_DURATION, DOCTOR_CODE, PRACTICE_CODE, PLACEMENT_CODE |
-| T26 SLOT | 4 | One reservable interval | (SLOT_CODE) / (SESSION_CODE, STARTS_AT) | ENDS_AT |
+| T26 SLOT | 4 | One reservable interval | (SLOT_CODE) / (SESSION_CODE, STARTS_AT) / (SESSION_CODE, ENDS_AT) | — |
 | T27 APPOINTMENT | 10 | One booking occurrence with separate amount and currency | (BOOKING_REFERENCE) | CONFIRMED_AT, OUTCOME, ARRIVAL_TIME, QUOTED_FEE, CURRENCY, BOOKER_CODE, PATIENT_CODE, SLOT_CODE, CHECKIN_STAFF_CODE |
 | T28 CHANGE | 13 | One request with at most one final response | (REQUEST_CODE) | ACTION, REASON, REQUESTED_AT, DECISION, DECIDED_AT, RESPONSE, RESPONDED_AT, DECIDED_BY, REQUESTER_CODE, ORIGINAL_REFERENCE, REPLACEMENT_REFERENCE, RESPONDER_CODE |
 | T29 CHANGE_SLOT | 3 | One offered slot per request and slot pair | (REQUEST_CODE, SLOT_CODE) | ACCEPTED_AT |
@@ -68,14 +68,24 @@ Under the approved cover every nontrivial determinant is a candidate key. A prop
 
 ## 3NF and BCNF · Determinants
 
-For all 208 rules in the approved minimal cover, the left side determines its entire relation. Any nontrivial implied FD must start a closure expansion by containing one such determinant. Its left side is therefore a superkey. The six relations with no nontrivial rules satisfy the criterion vacuously. All 43 satisfy BCNF and consequently 3NF under this basis. No decomposition is proposed. The identity mapping preserves the full relation contents and dependencies.
+For all 209 rules in the approved minimal cover, the left side determines its entire relation. Any nontrivial implied FD must start a closure expansion by containing one such determinant. Its left side is therefore a superkey. The six relations with no nontrivial rules satisfy the criterion vacuously. All 43 satisfy BCNF and consequently 3NF under this basis. No decomposition is proposed. The identity mapping preserves the full relation contents and dependencies.
 
 This result depends on the completeness of the supplied business FDs. In particular, branch determines hospital for branch-specific duties only. Active bookings, accepted replacements, current reports and active affiliations have filtered uniqueness. Joined information and interval constraints stay separate from unconditional local FDs.
 
-## Findings for independent review
+## Correction record
 
-1. **T26 end time.** C18 specifies a fixed slot duration per session across history. With exact elapsed-time arithmetic on a common timeline, equal session and end imply equal start by subtraction. The approved session/start key then identifies the slot. Neither session nor end alone must be unique. Thus (SESSION_CODE, ENDS_AT) is an additional semantic candidate key under that interpretation. FD118–121 alone leave the pair unchanged. With the duration rule its closure includes STARTS_AT and SLOT_CODE, making ENDS_AT prime and yielding 53 keys if accepted. This preserves BCNF. Confirm timestamp semantics and whether to supplement the formal basis in a later revision. The approved 52-key calculation stands for its stated basis.
-2. **Source consistency.** The detailed [relation register](https://github.com/shahabofficialkhan/medicore-prototype/tree/c9b7d6ed56c95abce63ec29addb83429f14f9b15/docs/dbms/03-logical/02_Relation_Register.md) differs from the corrected schema in T12, T15, T23, T28, T29, T33 and T39. For example T15 still shows a composite event key. Use SETTING_EVENT_CODE for this analysis. Synchronize those entries and the earlier diagrams in a later documentation revision.
+On 13 December 2026 the owner confirmed exact elapsed time on one common timeline for all stored slots, including history. No rounding, truncation or ambiguous local times are allowed. ENDS_AT equals STARTS_AT plus the session’s fixed SLOT_DURATION. Subtraction recovers the start, so (SESSION_CODE, ENDS_AT) is also a key. Other H7 conventions remain open.
+
+The session alone allows multiple slots. Different sessions can end slots at the same instant. Each singleton therefore closes only to itself. The pair derives STARTS_AT via FD209 and then SLOT_CODE via FD120. EX240 follows transitively. All four T26 attributes are prime. BCNF still holds.
+
+The external reviewer accepted the mathematics and no-decomposition result for the original basis. The amended inventory has 43 PKs, eight declared AKs and two derived occupancy keys. The recalculation covers 53 keys, 69 component removals, 240 expanded dependencies and 209 reduced dependencies. The six relations without nontrivial FDs are unchanged.
+
+| Reconciled entries | Change |
+|---|---|
+| T12 and T28 | Restored F67 and F71 in summaries and signatures |
+| T15, T23 and T33 | Restored dedicated event keys and actor references. Review reason is optional. |
+| T29 | Restored ACCEPTED_AT |
+| T39 | Restored version number, current flag and order/version key |
 
 ## Open policies
 
@@ -94,4 +104,4 @@ Carried forward from the [integrity register](https://github.com/shahabofficialk
 
 ## Review request
 
-Check the 1NF domain assumptions against requirements, test all composite determinants including alternate keys, and look for omitted business dependencies. Resolve the T26 interpretation explicitly. Return approval or changes required with relation identifiers. SQL DDL and physical implementation await completed normalization review.
+Check the 1NF domain assumptions against requirements, test all composite determinants including alternate keys, and look for omitted business dependencies. Check the confirmed C18 amendment and synchronized signatures. Return approval or changes required with relation identifiers. SQL DDL and physical implementation await completed normalization review.

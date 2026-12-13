@@ -1,8 +1,8 @@
 # SWCare • Functional dependencies
 
-**Correction status:** Owner-approved on 13 December 2026; independent review pending. Normalization remains on hold.
+**External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The normalization mathematics and no-decomposition result received conditional acceptance. Final sign-off remains pending. SQL DDL and physical implementation remain on hold.
 
-The corrected logical schema has 43 relations, 249 attribute positions, 43 selected primary keys, 71 foreign-key groups and seven declared alternate keys. The complete minimal candidate-key inventory contains 52 keys, including two OCCUPANCY temporal candidates. The key-generated expanded basis contains 238 single-right-side dependencies. The reduced minimal cover contains 208 dependencies. 6 relations have no nontrivial dependency under this basis.
+The corrected logical schema has 43 relations, 249 attribute positions, 43 selected primary keys, 71 foreign-key groups and eight declared alternate keys. The complete minimal candidate-key inventory contains 53 keys, including two OCCUPANCY temporal candidates. The key-generated expanded basis contains 240 single-right-side dependencies. The reduced minimal cover contains 209 dependencies. 6 relations have no nontrivial dependency under this basis.
 
 FDs are relation-local statements about every valid state under the approved uniqueness rules. Candidate keys are enumerated independently from each relation’s stated basis. Conditional dependencies, temporal interval constraints and cross-relation join paths are reported separately and are not silently included in the unconditional basis.
 
@@ -35,7 +35,7 @@ FDs are relation-local statements about every valid state under the approved uni
 | AFFILIATION_REVIEW | PK: (REVIEW_EVENT_CODE) |
 | PLACEMENT | PK: (PLACEMENT_CODE) |
 | SESSION | PK: (SESSION_CODE) |
-| SLOT | PK: (SLOT_CODE); AK: (SESSION_CODE, STARTS_AT) |
+| SLOT | PK: (SLOT_CODE); AK: (SESSION_CODE, STARTS_AT) / (SESSION_CODE, ENDS_AT) |
 | APPOINTMENT | PK: (BOOKING_REFERENCE) |
 | CHANGE | PK: (REQUEST_CODE) |
 | CHANGE_SLOT | PK: (REQUEST_CODE, SLOT_CODE) |
@@ -84,6 +84,7 @@ FDs are relation-local statements about every valid state under the approved uni
 | SESSION | SESSION_CODE | STARTS_AT, ENDS_AT, MODE, SLOT_DURATION, DOCTOR_CODE, PRACTICE_CODE, PLACEMENT_CODE | C01 |
 | SLOT | SLOT_CODE | STARTS_AT, SESSION_CODE | C01 |
 | SLOT | SESSION_CODE, STARTS_AT | SLOT_CODE, ENDS_AT | C03 |
+| SLOT | SESSION_CODE, ENDS_AT | STARTS_AT | C18 |
 | APPOINTMENT | BOOKING_REFERENCE | CONFIRMED_AT, OUTCOME, ARRIVAL_TIME, QUOTED_FEE, CURRENCY, BOOKER_CODE, PATIENT_CODE, SLOT_CODE, CHECKIN_STAFF_CODE | C01 |
 | CHANGE | REQUEST_CODE | ACTION, REASON, REQUESTED_AT, DECISION, DECIDED_AT, RESPONSE, RESPONDED_AT, DECIDED_BY, REQUESTER_CODE, ORIGINAL_REFERENCE, REPLACEMENT_REFERENCE, RESPONDER_CODE | C01 |
 | CHANGE_SLOT | REQUEST_CODE, SLOT_CODE | ACCEPTED_AT | C01 |
