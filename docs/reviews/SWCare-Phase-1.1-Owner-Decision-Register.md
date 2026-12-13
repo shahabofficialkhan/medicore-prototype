@@ -101,7 +101,10 @@ D3's case-sensitivity component is approved. The remaining login-input and crede
 
 | Topic | Current status | Required next step |
 |---|---|---|
-| D4 — Login whitespace | Open | Decide whether leading/trailing whitespace is rejected or treated as significant. The current `NO PAD` collation treats trailing spaces as significant. |\n| D5 — Login Unicode and format | Open | Decide normalization/equivalence and accepted login formats; the requirements do not restrict login to email. Preserve the approved case-sensitive rule. |\n| D6 — Credential verifier | Open | Select a vetted password-hashing algorithm and parameters; verify the maximum encoded verifier length in bytes against `VARBINARY(512)`. Keep plaintext out of storage and outputs. |\n| H6 — Money | Open | Approve monetary scale, currency vocabulary and handling of nonrepresentable inputs, refunds and overpayments. |
+| D4 — Login whitespace | Open | Decide whether leading/trailing whitespace is rejected or treated as significant. The current `NO PAD` collation treats trailing spaces as significant. |
+| D5 — Login Unicode and format | Open | Decide normalization/equivalence and accepted login formats; the requirements do not restrict login to email. Preserve the approved case-sensitive rule. |
+| D6 — Credential verifier | Open | Select a vetted password-hashing algorithm and parameters; verify the maximum encoded verifier length in bytes against `VARBINARY(512)`. Keep plaintext out of storage and outputs. |
+| H6 — Money | Open | Approve monetary scale, currency vocabulary and handling of nonrepresentable inputs, refunds and overpayments. |
 | H7 — Reporting time | Partially settled | C18 exact elapsed-time arithmetic is settled; approve source-time conventions, reporting zone, service-date basis and reporting boundaries. |
 | Clinical amendment history | Open | Decide whether prior version stores one field or a complete snapshot; bound the serialized representation before selecting storage capacity. |
 | Session and prescription drafts | Open | Identify authoritative publication/bookability and issuance signals without changing approved nullability absent separate approval. |
