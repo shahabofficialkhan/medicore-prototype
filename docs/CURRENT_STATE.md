@@ -22,4 +22,6 @@
 
 ## SWCare academic database · 13 December 2026
 
-[Phase 1 MySQL type mapping](../database/mysql/README.md) follows the approved [PR #16](https://github.com/shahabofficialkhan/medicore-prototype/pull/16) baseline at b4df3aa. The next action is to review the proposed types, units, precision and collation. DDL and execution remain on hold.
+The [Phase 1 MySQL type mapping](../database/mysql/README.md) in [draft PR #17](https://github.com/shahabofficialkhan/medicore-prototype/pull/17) follows the approved [PR #16](https://github.com/shahabofficialkhan/medicore-prototype/pull/16) baseline at `b4df3aa`. The [independent review of `00d0bab`](reviews/SWCare-Phase-1-MySQL-Mapping-Review.md) rates the mapping **Conditionally Approved**. Next, resolve and record the [outstanding mapping decisions](reviews/SWCare-Phase-1-MySQL-Mapping-Review.md#5-engineering-handoff). DDL, database execution and merge remain on hold.
+
+Publish SWCare reviews, audits, validation reports, implementation assessments and handoffs in this repository, preferably under `docs/reviews/`. Push to the relevant PR branch or open a draft PR when appropriate. Keep review commits off `main`, preserve existing work and approved baselines, and exclude secrets. Each handoff must link the verified GitHub document, exact commit and applicable PR, then give the verdict, open decisions and next engineering target. If publication fails, preserve the local report and identify the blocker and recovery step. Merge only with explicit approval.
