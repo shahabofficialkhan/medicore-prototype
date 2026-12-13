@@ -36,7 +36,7 @@ For example, a 15-minute slot uses 900,000,000 microseconds. A start at 23:55:00
 
 The project owner has approved **MySQL 9.7 LTS** as the primary compatibility target, **MySQL 8.4 LTS** as the compatibility fallback, and the existing local **26.7.0 Innovation** installation as the development environment. The owner has also approved `VARCHAR(64)` and `utf8mb4_0900_bin` with exact, case-sensitive handling for all 107 Identifier attributes. The mapping CSV already reflects these identifier settings.
 
-See the [Phase 1.1 owner decision register](../reviews/SWCare-Phase-1.1-Owner-Decision-Register.md) for scope, conditions and remaining decisions. Login equality is not covered by the identifier approval. These approvals do not authorize DDL, SQL execution, installation, server reconfiguration or deployment.
+See the [Phase 1.1 owner decision register](../../docs/reviews/SWCare-Phase-1.1-Owner-Decision-Register.md) for scope, conditions and remaining decisions. Login equality is not covered by the identifier approval. These approvals do not authorize DDL, SQL execution, installation, server reconfiguration or deployment.
 
 ## Review boundary
 
