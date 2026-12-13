@@ -19,3 +19,7 @@
 - PR #8 expands the rolling eight-day schedule to four Lahore areas, eight fictional clinics, twelve doctors and four specialties. Intake supports area clarification, conflicting-date prompts and booking help. Search results include doctor and clinic summaries.
 - Internal pitch target: noon PKT on Sunday, 22 November 2026. The official announcement gives Monday, 23 November.
 - Next action: Milestone 4 (Demo Handoff) — run rehearsal on physical phone from stable `main`, record demo video (search, slot selection, saved confirmation, refresh proof, and slot conflict), align pitch deck, and verify signed-out links.
+
+## SWCare academic database · 13 December 2026
+
+[Phase 1 MySQL type mapping](../database/mysql/README.md) follows the approved [PR #16](https://github.com/shahabofficialkhan/medicore-prototype/pull/16) baseline at b4df3aa. The next action is to review the proposed types, units, precision and collation. DDL and execution remain on hold.
