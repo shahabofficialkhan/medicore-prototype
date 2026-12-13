@@ -61,18 +61,30 @@ This approval applies only to attributes classified as **Identifier** in the map
 
 The reviewed `mapping.csv` already assigns `VARCHAR(64)` and `utf8mb4_0900_bin` to all 107 Identifier attributes. No mapping CSV, relation-sheet, key-register, foreign-key-register or logical-schema change is required for D2. The approval is recorded in the implementation README and this register.
 
-## Next owner decision
-
 ### D3 — Login equality and credential representation
 
-**Status: OPEN**
+**Status: PARTIALLY APPROVED · 13 December 2026**
 
-Current proposal in the Phase 1 mapping:
+**Owner-approved decision**
+
+- Login equality is **case-sensitive**.
+- Two login values that differ only by letter case are distinct login values for uniqueness and lookup.
+- Do not apply automatic lowercasing or case-folding before persistence or comparison.
+
+**Current physical mapping retained provisionally**
 
 - `ACCOUNT.LOGIN`: `VARCHAR(320)`, candidate key, currently mapped with `utf8mb4_0900_bin`.
 - `ACCOUNT.CREDENTIAL_PROOF`: `VARBINARY(512)`.
 
-The owner must decide login comparison semantics separately from identifier semantics. The remaining questions include accepted login formats, case sensitivity, treatment of surrounding whitespace, Unicode equivalence/normalization, and whether the encoded credential verifier always fits the proposed byte limit. No answer is inferred by this register.
+**Still requiring technical verification or a separate decision**
+
+- Accepted login formats and whether login is always an email address.
+- Whether surrounding whitespace is rejected, preserved or normalized; case-sensitive approval does not itself approve trimming.
+- Unicode normalization/equivalence behavior under the chosen MySQL collation and application input path.
+- Whether the maximum encoded credential verifier fits 512 bytes, based on the actual credential format and algorithm.
+- Lossless transport and comparison behavior across the application driver and MySQL 9.7.
+
+The case-sensitivity decision is recorded, but D3 is not fully closed until the remaining input and credential-storage questions are evidenced. No credential format or login normalization rule is invented by this register.
 
 ## Other unresolved owner and engineering decisions
 
@@ -93,4 +105,4 @@ The owner must decide login comparison semantics separately from identifier sema
 4. Keep Phase 2 DDL on hold until the remaining decisions, physical compatibility checks and enforcement plan are reviewed and separately authorized.
 5. Keep PR #17 and PR #18 in draft unless the project owner separately authorizes a status change.
 
-**Current state:** D1 and D2 approved and recorded. D3 is the next owner decision. Phase 2 DDL remains on hold.
+**Current state:** D1 and D2 approved and recorded. D3 login case-sensitivity is partially approved; whitespace, Unicode normalization, accepted formats and credential-verifier capacity remain open. H6, H7, clinical amendment history, draft lifecycle and enforcement decisions remain open. Phase 2 DDL remains on hold.
