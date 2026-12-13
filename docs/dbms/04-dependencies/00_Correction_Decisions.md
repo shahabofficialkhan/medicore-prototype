@@ -1,6 +1,6 @@
 # Functional-dependency correction decisions
 
-**External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The normalization mathematics and no-decomposition result received conditional acceptance. Final sign-off remains pending. SQL DDL and physical implementation remain on hold.
+**External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The owner supplied the final independent verdict for PR #16 (`f578ac7`). Normalization is approved through BCNF under the 53-key basis. No decomposition is required. SQL DDL and physical implementation require team authorization and any required formal GitHub approval.
 
 | Review item | Approved decision | Model consequence |
 |---|---|---|
@@ -21,4 +21,4 @@ Cancelled appointments continue to permit later reuse of their slot, so SLOT_COD
 
 ## C18 amendment after external approval
 
-On 13 December 2026 the owner confirmed exact elapsed time on one common timeline for all stored slots, including history. No rounding, truncation or ambiguous local times are allowed. ENDS_AT equals STARTS_AT plus the session’s fixed SLOT_DURATION. Subtraction recovers the start, so (SESSION_CODE, ENDS_AT) is also a key. Other H7 conventions remain open. This adds a declared alternate key. The 52-key baseline remains available at the reviewed commit. The amended package awaits final review.
+On 13 December 2026 the owner confirmed exact elapsed time on one common timeline for all stored slots, including history. No rounding, truncation or ambiguous local times are allowed. ENDS_AT equals STARTS_AT plus the session’s fixed SLOT_DURATION. Subtraction recovers the start, so (SESSION_CODE, ENDS_AT) is also a key. Other H7 conventions remain open. This adds a declared alternate key. The 52-key baseline remains available at the reviewed commit. The final independent verdict includes the amended key.

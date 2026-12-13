@@ -1,6 +1,6 @@
 # SWCare normalization review
 
-13 December 2026 · Correction submitted for final sign-off
+13 December 2026 · Approved by independent external review
 
 The independent verdict supplied by the project owner approves [PR #15](https://github.com/shahabofficialkhan/medicore-prototype/pull/15) at `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. The linked revision preserves the original 52-key evidence. [Current closures](../04-dependencies/02_Key_Closures.csv) and [current schema](../03-logical/SWCare_Relational_Schema.md) incorporate the owner-confirmed C18 amendment. No stored data was examined.
 
@@ -102,6 +102,8 @@ Carried forward from the [integrity register](https://github.com/shahabofficialk
 | H7 | Time and reporting | Confirm day and month boundaries, time conventions and whether intervals use inclusive start and exclusive end. Adjacent transfers must remain possible. |
 | H8 | Assurance | Set reviewer, retention and backup targets. A general audit relation remains outside this mapping. |
 
-## Review request
+## Final external decision
 
-Check the 1NF domain assumptions against requirements, test all composite determinants including alternate keys, and look for omitted business dependencies. Check the confirmed C18 amendment and synchronized signatures. Return approval or changes required with relation identifiers. SQL DDL and physical implementation await completed normalization review.
+The owner supplied the final independent verdict for PR #16 (`f578ac7`). Normalization is approved through BCNF under the 53-key basis. No decomposition is required. SQL DDL and physical implementation require team authorization and any required formal GitHub approval.
+
+The independent retest confirmed the closures and key minimality, equivalence of the expanded basis and cover, and irreducibility. The duplicate OCCUPANCY labels were removed from the grouped register after review. The three keys and their dependencies remain unchanged.

@@ -1,6 +1,6 @@
 # 09 Logical design validation
 
-43 relations • 43 primary keys • 71 foreign keys • 2 pair-key links • 7 collection relations • 8 retained associative entities • 2 weak mappings • 3 subtype relations. All 34 types and 54 business links remain. The corrected model adds no entity or relationship. **External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The normalization mathematics and no-decomposition result received conditional acceptance. Final sign-off remains pending. SQL DDL and physical implementation remain on hold.
+43 relations • 43 primary keys • 71 foreign keys • 2 pair-key links • 7 collection relations • 8 retained associative entities • 2 weak mappings • 3 subtype relations. All 34 types and 54 business links remain. The corrected model adds no entity or relationship. **External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The owner supplied the final independent verdict for PR #16 (`f578ac7`). Normalization is approved through BCNF under the 53-key basis. No decomposition is required. SQL DDL and physical implementation require team authorization and any required formal GitHub approval.
 
 The register has 41 numbered rule groups. These group recurring obligations. The concrete key inventory is 43 primary keys, 71 foreign keys, eight alternate keys, three conditional uniqueness rules and 203 mandatory attribute occurrences including primary keys. Counts overlap and must not be added. Constraint classes indicate the principal mechanism. No physical enforcement strategy is selected.
 
@@ -18,7 +18,7 @@ The register has 41 numbered rule groups. These group recurring obligations. The
 | Patient scenario | Walkthrough | If the booker is not the patient, a current grant controls booking. A booking-only delegate cannot read a chart. |
 | Change scenario | Walkthrough | A rejected offer retains its request and no successor. An accepted move links a new booking and does not erase the prior claim. |
 | IPD scenario | Walkthrough | Two transfers produce three intervals for one stay. An unavailable destination must leave the first assignment unchanged. |
-| Scope | Pending review | 51 requirement dispositions, including nine non-functional items. No runtime concurrency, credential, backup or recovery tests are asserted. No normal form is certified. |
+| Scope | Pending review | 51 requirement dispositions, including nine non-functional items. No runtime concurrency, credential, backup or recovery tests are asserted. Normalization was reviewed separately in PR #16. |
 
 ## Remaining design details
 

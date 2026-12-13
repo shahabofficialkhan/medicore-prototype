@@ -1,6 +1,6 @@
 # SWCare • Functional dependencies
 
-**External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The normalization mathematics and no-decomposition result received conditional acceptance. Final sign-off remains pending. SQL DDL and physical implementation remain on hold.
+**External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The owner supplied the final independent verdict for PR #16 (`f578ac7`). Normalization is approved through BCNF under the 53-key basis. No decomposition is required. SQL DDL and physical implementation require team authorization and any required formal GitHub approval.
 
 The corrected logical schema has 43 relations, 249 attribute positions, 43 selected primary keys, 71 foreign-key groups and eight declared alternate keys. The complete minimal candidate-key inventory contains 53 keys, including two OCCUPANCY temporal candidates. The key-generated expanded basis contains 240 single-right-side dependencies. The reduced minimal cover contains 209 dependencies. 6 relations have no nontrivial dependency under this basis.
 
@@ -52,7 +52,7 @@ FDs are relation-local statements about every valid state under the approved uni
 | ADMISSION | PK: (STAY_REFERENCE) |
 | WARD | PK: (WARD_CODE) |
 | BED | PK: (WARD_CODE, BED_NUMBER) |
-| OCCUPANCY | PK: (MOVEMENT_CODE); AK: (STAY_REFERENCE, ENTERED_AT); AK: (WARD_CODE, BED_NUMBER, ENTERED_AT); Derived: (STAY_REFERENCE, ENTERED_AT); Derived: (WARD_CODE, BED_NUMBER, ENTERED_AT) |
+| OCCUPANCY | PK: (MOVEMENT_CODE) · Derived temporal keys (STAY_REFERENCE, ENTERED_AT) / (WARD_CODE, BED_NUMBER, ENTERED_AT) |
 
 ## Grouped functional dependencies
 
