@@ -1,7 +1,7 @@
 # SWCare — MySQL DDL & Database Implementation
 
 **Phase 1 · Data type mapping for review**  
-13 December 2026 · Proposed compatibility target MySQL 8.4 with InnoDB. The actual server version has not been confirmed.
+13 December 2026 · Owner-approved primary compatibility target: MySQL 9.7 LTS with InnoDB; MySQL 8.4 LTS remains a compatibility fallback. Existing local development server: MySQL 26.7.0 (Innovation). Runtime compatibility with 9.7 has not yet been tested.
 
 Read the [43 relation sheets](relations.md) or filter the [249-column CSV](mapping.csv). Both follow the [approved textual schema](../../docs/dbms/03-logical/SWCare_Relational_Schema.md) and [closure inventory](../../docs/dbms/04-dependencies/02_Key_Closures.csv) at [b4df3aa](https://github.com/shahabofficialkhan/medicore-prototype/tree/b4df3aaf4be81941b257171b3f10ab5ac4d45672/docs/dbms). The separate SQLite demo remains outside this mapping.
 
@@ -11,14 +11,14 @@ The 43 primary keys, eight declared alternate keys and two derived occupancy key
 
 The schema supplies 203 required and 46 nullable positions. The 71 FK groups use 72 source columns because F65 references both parts of BED. Each source matches its target in type and collation. No default values, automatic identifiers, referential actions or new uniqueness rules are proposed.
 
-## Decisions requested before DDL
+## Physical mapping decisions before DDL
 
-All type limits, units and comparison settings below are proposals. Confirm them against the intended inputs before implementation.
+The table distinguishes owner-approved decisions from remaining proposals. Approval records the intended mapping; it does not authorize DDL, SQL execution, installation or changes to the local database.
 
 | Domain | Proposed representation | Review decision |
 |---|---|---|
-| Identifier | VARCHAR(64) for codes, references, actor IDs, staff and bed numbers | Preserve prefixes, hyphens and leading zeros. Confirm maximum length and whether any internal IDs should be numeric. |
-| Text comparison | utf8mb4 with utf8mb4_0900_bin | Preserve distinct spellings, case and trailing spaces. Confirm login, reference and keyed label equality before enforcing uniqueness. A different comparison can change which records collide. |
+| Identifier | VARCHAR(64) for all 107 identifier attributes | **Owner-approved (13 Dec 2026):** retain 64-character text identifiers; preserve prefixes, hyphens and leading zeros; compare case-sensitively; do not auto-convert case or trim. Preserve existing global and composite uniqueness scopes and exact FK type/length/character-set/collation matching. |
+| Text comparison | utf8mb4 with utf8mb4_0900_bin | **Partially decided:** this collation and exact case-sensitive comparison are approved for the Identifier domain only. Login equality, keyed labels, currency vocabulary and Unicode normalization remain open; do not generalize the identifier approval to all text. |
 | Login and credential | VARCHAR(320) and VARBINARY(512) | Confirm login format and maximum encoded verifier size. Credential proof holds a verifier only. |
 | Contact and address | VARCHAR(40) phones, VARCHAR(320) emails, VARCHAR(512) street, VARCHAR(255) city and postal details | Preserve international prefixes and formatting. Character budgets do not validate contact syntax. |
 | Instant | DATETIME(6) on a shared UTC timeline | Convert before storage. DATETIME alone carries no time zone. Reject ambiguous or unrepresentable inputs before conversion. H7 reporting boundaries remain open. |
