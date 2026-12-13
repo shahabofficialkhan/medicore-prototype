@@ -19,3 +19,9 @@
 - PR #8 expands the rolling eight-day schedule to four Lahore areas, eight fictional clinics, twelve doctors and four specialties. Intake supports area clarification, conflicting-date prompts and booking help. Search results include doctor and clinic summaries.
 - Internal pitch target: noon PKT on Sunday, 22 November 2026. The official announcement gives Monday, 23 November.
 - Next action: Milestone 4 (Demo Handoff) — run rehearsal on physical phone from stable `main`, record demo video (search, slot selection, saved confirmation, refresh proof, and slot conflict), align pitch deck, and verify signed-out links.
+
+## SWCare academic database · 13 December 2026
+
+The [Phase 1 MySQL type mapping](../database/mysql/README.md) in [draft PR #17](https://github.com/shahabofficialkhan/medicore-prototype/pull/17) follows the approved [PR #16](https://github.com/shahabofficialkhan/medicore-prototype/pull/16) baseline at `b4df3aa`. The [independent review of `00d0bab`](reviews/SWCare-Phase-1-MySQL-Mapping-Review.md) rates the mapping **Conditionally Approved**. Next, resolve and record the [outstanding mapping decisions](reviews/SWCare-Phase-1-MySQL-Mapping-Review.md#5-engineering-handoff). DDL, database execution and merge remain on hold.
+
+Publish SWCare reviews, audits, validation reports, implementation assessments and handoffs in this repository, preferably under `docs/reviews/`. Push to the relevant PR branch or open a draft PR when appropriate. Keep review commits off `main`, preserve existing work and approved baselines, and exclude secrets. Each handoff must link the verified GitHub document, exact commit and applicable PR, then give the verdict, open decisions and next engineering target. If publication fails, preserve the local report and identify the blocker and recovery step. Merge only with explicit approval.
