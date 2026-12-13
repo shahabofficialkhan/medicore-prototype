@@ -31,7 +31,7 @@ This register records explicit project-owner approvals. It separates approved de
 
 ### D2 — Identifier length and equality policy
 
-<badge>APPROVED · 13 December 2026</badge>
+**Status: APPROVED · 13 December 2026**
 
 | Item | Approved decision |
 |---|---|
