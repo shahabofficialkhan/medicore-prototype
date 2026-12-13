@@ -35,7 +35,7 @@ The review used an isolated clone at [39dea63][review-commit]. The parent chain 
 
 | Decision | Current proposal | Recommended resolution | Evidence | Approval required |
 |---|---|---|---|---|
-| **B · Compatibility target** | MySQL 8.4 proposed. Local server is 26.7.0. | Keep 8.4 LTS as the portability target and 26.7.0 as the observed development version. Use their common features. Record the exact 8.4 patch for later testing. | [Mapping rationale][readme], High 1, V1 | Engineering lead to adopt the supported versions |
+| **B · Compatibility target** | 8.4 proposed. Local server is 26.7.0. | Prefer 9.7 LTS if the course and host permit it. Retain explicit foreign keys across all three versions. | [Three-version comparison](#mysql-target-decision), High 1 | Owner to confirm external requirements and engineering lead to verify the chosen patch |
 | **A · Index capacity** | InnoDB, no row format or page size pinned | Full declared keys fit DYNAMIC with 16 or 8 KiB pages. Prefer 16 KiB for row headroom. Never shorten unique keys to prefixes. | Medium 1, V2–V3 | Engineering to select a compatible configuration |
 | **D · Effective environment** | Service observed on the Mac | Obtain authorized evidence of actual page size, row format, SQL modes, identifier case behavior, connection encoding and time zone before claiming runtime compatibility. | Local checks below | Separate permission for online verification |
 | **C · Identifier limits and equality** | 107 identifiers at 64 characters | Retain text and leading zeros provisionally. Keep registration references hospital-scoped and bed numbers ward-scoped. Approve maximum lengths and equality by domain. Propagate approved changes through every FK pair. | [CSV][csv], Medium 2, V4 | Owner and application engineer |
@@ -47,6 +47,20 @@ The review used an isolated clone at [39dea63][review-commit]. The parent chain 
 | **C · Draft lifecycle** | T25 has no explicit publication field. T36 requires issue time. | Identify authoritative publication, bookability and issuance signals. Decide whether drafts persist in these relations. | High 6, Medium 4, C06 | Workflow owner. Any logical change needs separate review. |
 | **B · Conditional constraints** | CSV lists unconditional keys only | Carry forward every conditional and cross-row obligation in a separate enforcement plan. Use the [coverage table](#constraint-coverage). | High 7, C04/C19/C22/C40/C41, V8–V9 | Engineering design review. Owner defines open state predicates. |
 | **A · F01–F71 reconciliation** | C02 names only F01–F66 | Retain all 71 groups and the complete F65 pair. Use the corrected register and L4 as the implementation checklist. | Medium 3, [FK register][fk], [decisions][decisions] | No logical change. Permission needed for any source erratum. |
+
+## MySQL target decision
+
+**13 December 2026 · Conditionally Approved · Target pending owner confirmation.** This addendum revises the initial 8.4 recommendation. The [mapping README][readme] proposes 8.4. A search of tracked project Markdown outside the reviews found no requirement for a particular MySQL release. The course rubric, instructor and hosting platform may impose requirements outside this repository.
+
+| Server and foreign key manual | Release track | Inline column references | Proposed role |
+|---|---|---|---|
+| [8.4](https://dev.mysql.com/doc/refman/8.4/en/ansi-diff-foreign-keys.html) | LTS | Parsed and ignored | Primary if required for grading or hosting. Otherwise keep as a portability option. |
+| [9.7](https://dev.mysql.com/doc/refman/9.7/en/ansi-diff-foreign-keys.html) | Current LTS | Enforced, implicit parent primary key allowed | Preferred primary for a new project when the grader and deployment environment support it. |
+| [26.7.0](https://dev.mysql.com/doc/refman/26.7/en/ansi-diff-foreign-keys.html) | Innovation | Enforced, implicit parent primary key allowed | Observed local development version. Its behavior alone cannot establish compatibility. |
+
+Oracle identifies [8.4 and 9.7 as successive LTS lines](https://dev.mysql.com/doc/refman/9.7/en/mysql-releases.html) and [26.7 as the first Innovation release after 9.7](https://blogs.oracle.com/mysql/mysql-july-2026-ga-releases-now-available). The [current download page](https://dev.mysql.com/downloads/mysql/) lists 9.7 LTS and 26.10 Innovation. An LTS target provides a stable grading and maintenance reference while the Innovation line advances.
+
+Use explicit table-level foreign keys with ordered parent columns on all three versions. This comparison covers release selection and reference syntax. The V1–V9 tables below retain the original 8.4 and 26.7 scope. Before claiming 9.7 compatibility, verify the remaining storage, collation, type and constraint assumptions against its manual and later test the selected patch in a separately authorized disposable environment. Include rejection of missing parents and invalid F65 pairs across the 71 reference groups. No server change or Phase 2 authorization follows from this recommendation.
 
 ## Findings by severity
 
