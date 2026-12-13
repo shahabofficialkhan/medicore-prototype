@@ -1,14 +1,14 @@
 # SWCare Phase 1.1 — Physical mapping decisions and revalidation
 
-13 December 2026 · [Draft PR #17][pr] · [Mapping 00d0bab][mapping-commit] · [Phase 1 review at 39dea63][review] · [Frozen BCNF baseline b4df3aa][baseline]
+13 December 2026 · [Draft PR #17][pr] · [Mapping 00d0bab][mapping-commit] · [Phase 1 review at 39dea63][review] · [Frozen BCNF baseline b4df3aa][baseline] · [Owner decision register](SWCare-Phase-1.1-Owner-Decision-Register.md)
 
-**Verdict — Conditionally Approved for Phase 1.1. Phase 2 DDL is on hold.** All 43 relations, 249 positions, 53 candidate keys, 71 foreign key groups and 209 minimal-cover dependencies reconcile. The remaining risks concern what values the system accepts, how clients preserve them and which rules must hold across rows. No production data was inspected.
+**Verdict — Conditionally Approved for Phase 1.1. Phase 2 DDL is on hold.** All 43 relations, 249 positions, 53 candidate keys, 71 foreign key groups and 209 minimal-cover dependencies reconcile. The project owner has since approved the MySQL target (D1) and identifier policy (D2); both are recorded in the [owner decision register](SWCare-Phase-1.1-Owner-Decision-Register.md). Remaining owner decisions and engineering verification are still outstanding. No production data was inspected.
 
 **New since Phase 1.** The audit found a version-dependent foreign key enforcement risk, reconciled six omitted worksheet entries, and identified 18 foreign keys that could reuse candidate-key indexes. Offline tests reproduced precision loss in a JavaScript client and measured a full example amendment snapshot at 262,199 bytes. The outstanding issues concern the physical design and its documentation.
 
-**Next milestone — Approve the physical mapping decisions.** Record owner decisions in the [decision matrix](#decision-matrix), agree the enforcement plan and revalidate any separately authorized mapping changes. This assessment grants no implementation, execution, merge or deployment approval.
+**Next milestone — Continue the owner decision sequence.** D1 (MySQL target) and D2 (identifier policy) are approved. Resolve D3 (login equality and credential representation), then close the remaining H6/H7, clinical-history, draft-lifecycle and enforcement decisions. Revalidate any separately authorized mapping changes. Phase 2 DDL remains on hold; this review grants no implementation, execution, merge or deployment approval.
 
-[Retest results](#retest-results) · [Findings](#findings-by-severity) · [Constraint coverage](#constraint-coverage) · [H1–H8](#policy-boundaries) · [Engineering handoff](#engineering-handoff) · [Sources](#evidence-and-version-scope)
+[Retest results](#retest-results) · [Decision matrix](#decision-matrix) · [Owner decision register](SWCare-Phase-1.1-Owner-Decision-Register.md) · [Findings](#findings-by-severity) · [Constraint coverage](#constraint-coverage) · [H1–H8](#policy-boundaries) · [Engineering handoff](#engineering-handoff) · [Sources](#evidence-and-version-scope)
 
 ## Retest results
 
@@ -31,15 +31,15 @@ The review used an isolated clone at [39dea63][review-commit]. The parent chain 
 
 ## Decision matrix
 
-**A** = technically verified. **B** = safe engineering recommendation. **C** = explicit owner or business approval needed. **D** = insufficient evidence. Each row classifies the decision named in the first column. A verified technical result does not authorize implementation. The numbered findings below give the evidence. V1–V9 link to both MySQL manuals in the [version comparison](#official-mysql-references).
+**A** = technically verified. **B** = safe engineering recommendation. **C** = explicit owner or business approval required (rows now approved are marked Owner-approved). **D** = insufficient evidence. A verified technical result or owner approval does not authorize implementation. The numbered findings below give the evidence. V1–V9 link to the version references below.
 
 | Decision | Current proposal | Recommended resolution | Evidence | Approval required |
 |---|---|---|---|---|
-| **B · Compatibility target** | 8.4 proposed. Local server is 26.7.0. | Prefer 9.7 LTS if the course and host permit it. Retain explicit foreign keys across all three versions. | [Three-version comparison](#mysql-target-decision), High 1 | Owner to confirm external requirements and engineering lead to verify the chosen patch |
+| **Owner-approved · Compatibility target (D1)** | MySQL 9.7 LTS primary; 8.4 LTS fallback; local server 26.7.0 retained for development. | Use InnoDB and explicit table-level foreign keys. Verify external course/hosting requirements and the selected 9.7 patch before deployment. | [Three-version comparison](#mysql-target-decision), High 1, [decision register](SWCare-Phase-1.1-Owner-Decision-Register.md) | Owner approval recorded 13 Dec 2026; engineering verification remains |
 | **A · Index capacity** | InnoDB, no row format or page size pinned | Full declared keys fit DYNAMIC with 16 or 8 KiB pages. Prefer 16 KiB for row headroom. Never shorten unique keys to prefixes. | Medium 1, V2–V3 | Engineering to select a compatible configuration |
 | **D · Effective environment** | Service observed on the Mac | Obtain authorized evidence of actual page size, row format, SQL modes, identifier case behavior, connection encoding and time zone before claiming runtime compatibility. | Local checks below | Separate permission for online verification |
-| **C · Identifier limits and equality** | 107 identifiers at 64 characters | Retain text and leading zeros provisionally. Keep registration references hospital-scoped and bed numbers ward-scoped. Approve maximum lengths and equality by domain. Propagate approved changes through every FK pair. | [CSV][csv], Medium 2, V4 | Owner and application engineer |
-| **C · Login and keyed text** | Login 320 characters. Binary comparison for all text. | Decide case, trailing-space and Unicode equivalence separately for login, opaque codes, keyed labels and currency. Prove the verifier fits its byte budget. | High 2, Medium 2, V4 | Account owner and application engineer |
+| **Owner-approved · Identifier policy (D2)** | All 107 Identifier attributes use VARCHAR(64) and utf8mb4_0900_bin. | Preserve case, prefixes, hyphens and leading zeros; do not auto-convert case or trim. Retain existing key scopes and matching FK definitions. Applies only to Identifier, not LOGIN or descriptive text. | [CSV][csv], Medium 2, V4, [decision register](SWCare-Phase-1.1-Owner-Decision-Register.md) | Owner approval recorded 13 Dec 2026; no logical mapping change required |
+| **C · Login and keyed text (D3)** | LOGIN VARCHAR(320), CREDENTIAL_PROOF VARBINARY(512); binary comparison is still a proposal. | Decide login format and case, whitespace and Unicode equivalence separately from identifiers. Confirm the maximum encoded verifier size. Decide keyed-label and currency equality separately. | High 2, Medium 2, V4, [decision register](SWCare-Phase-1.1-Owner-Decision-Register.md) | Owner decision D3 and application engineer |
 | **C · H6 money** | Signed `DECIMAL(19,4)`, currency up to 16 characters | Approve scale, valid currency values and handling of nonrepresentable inputs. Preserve separate service and receipt totals. | High 3, C31–C32, V5 | Finance or project owner |
 | **B · C18 transport** | UTC `DATETIME(6)`, integer microseconds | Require lossless conversion and exact elapsed checks in both directions for all stored slots. Reject lossy input before binding. | High 4, V6 | Engineering to specify the adapter and tests |
 | **C · H7 conventions** | Microsecond grid proposed. Reporting zone unspecified. | Confirm accepted resolutions, source-zone handling, service-date basis, reporting zone and day/month cutoffs. Keep C34 occupancy at whole seconds. | High 4, [H7][policies] | Owner. C18 exactness and C34 are settled. |
@@ -50,17 +50,27 @@ The review used an isolated clone at [39dea63][review-commit]. The parent chain 
 
 ## MySQL target decision
 
-**13 December 2026 · Conditionally Approved · Target pending owner confirmation.** This addendum revises the initial 8.4 recommendation. The [mapping README][readme] proposes 8.4. A search of tracked project Markdown outside the reviews found no requirement for a particular MySQL release. The course rubric, instructor and hosting platform may impose requirements outside this repository.
+**13 December 2026 · Owner-approved target.** The project owner approved MySQL 9.7 LTS as the primary compatibility target, MySQL 8.4 LTS as the compatibility fallback, and retention of the existing local MySQL 26.7.0 Innovation server as the development environment. The [mapping README][readme] now records this decision. Repository Markdown did not establish an external course or hosting requirement; check those before grading or deployment.
 
-| Server and foreign key manual | Release track | Inline column references | Proposed role |
+| Server and foreign key manual | Release track | Inline column references | Approved project role |
 |---|---|---|---|
-| [8.4](https://dev.mysql.com/doc/refman/8.4/en/ansi-diff-foreign-keys.html) | LTS | Parsed and ignored | Primary if required for grading or hosting. Otherwise keep as a portability option. |
-| [9.7](https://dev.mysql.com/doc/refman/9.7/en/ansi-diff-foreign-keys.html) | Current LTS | Enforced, implicit parent primary key allowed | Preferred primary for a new project when the grader and deployment environment support it. |
-| [26.7.0](https://dev.mysql.com/doc/refman/26.7/en/ansi-diff-foreign-keys.html) | Innovation | Enforced, implicit parent primary key allowed | Observed local development version. Its behavior alone cannot establish compatibility. |
+| [8.4](https://dev.mysql.com/doc/refman/8.4/en/ansi-diff-foreign-keys.html) | LTS | Parsed and ignored | Compatibility fallback; use if required by grading or hosting. |
+| [9.7](https://dev.mysql.com/doc/refman/9.7/en/ansi-diff-foreign-keys.html) | Current LTS | Enforced, implicit parent primary key allowed | **Owner-approved primary compatibility target**, subject to patch-level physical validation. |
+| [26.7.0](https://dev.mysql.com/doc/refman/26.7/en/ansi-diff-foreign-keys.html) | Innovation | Enforced, implicit parent primary key allowed | Existing local development environment only; not the primary compatibility target. |
 
 Oracle identifies [8.4 and 9.7 as successive LTS lines](https://dev.mysql.com/doc/refman/9.7/en/mysql-releases.html) and [26.7 as the first Innovation release after 9.7](https://blogs.oracle.com/mysql/mysql-july-2026-ga-releases-now-available). The [current download page](https://dev.mysql.com/downloads/mysql/) lists 9.7 LTS and 26.10 Innovation. An LTS target provides a stable grading and maintenance reference while the Innovation line advances.
 
-Use explicit table-level foreign keys with ordered parent columns on all three versions. This comparison covers release selection and reference syntax. The V1–V9 tables below retain the original 8.4 and 26.7 scope. Before claiming 9.7 compatibility, verify the remaining storage, collation, type and constraint assumptions against its manual and later test the selected patch in a separately authorized disposable environment. Include rejection of missing parents and invalid F65 pairs across the 71 reference groups. No server change or Phase 2 authorization follows from this recommendation.
+Use explicit table-level foreign keys with ordered parent columns on all three versions. MySQL 9.7 LTS is the approved primary target and 8.4 LTS the fallback; 26.7.0 remains the existing local development version. Before claiming 9.7 compatibility, verify the remaining storage, collation, type and constraint assumptions against its manual and test the selected patch in a separately authorized disposable environment. Include rejection of missing parents and invalid F65 pairs across the 71 reference groups. No server change or Phase 2 authorization follows from this decision.
+
+## Owner decisions recorded
+
+The standalone [Owner Decision Register](SWCare-Phase-1.1-Owner-Decision-Register.md) is the authoritative log of project-owner approvals and remaining decisions.
+
+- **D1 — MySQL compatibility target:** approved. MySQL 9.7 LTS primary; 8.4 LTS fallback; retain local 26.7.0 for development; InnoDB; explicit table-level foreign keys.
+- **D2 — Identifier policy:** approved. All 107 Identifier attributes remain VARCHAR(64) with utf8mb4_0900_bin, case-sensitive exact comparison, and preservation of prefixes, hyphens and leading zeros. No trimming or automatic case conversion.
+- **D3 — Login equality and credential representation:** open. This must be decided separately from identifier equality.
+
+These approvals record design decisions only. The frozen logical baseline remains unchanged, the mapping CSV structure is unchanged, and Phase 2 DDL remains on hold.
 
 ## Findings by severity
 
@@ -170,9 +180,9 @@ The Phase 1 checks and the independent validator agreed on the structure. All **
 
 ## Engineering handoff
 
-1. **Project owner** — Record decisions for the C rows above. Escalate any required logical change before modifying the mapping. Leave unrelated open policies visible. The proposed adjustments in this report are separate from the frozen design.
-2. **Database and application engineers** — Agree on version targets, full-key capacity, value and time transport, error handling and a rule-by-rule enforcement plan. For each rule, name the enforcing component and give one acceptance case and one rejection case. After separate implementation approval, synchronize the rationale, CSV and relation sheets on the mapping branch and rerun the structural checks.
-3. **Independent reviewer** — Require unchanged baseline evidence, resolution of the high-risk items and explicit authorization before moving to Phase 2. Later, separately authorized tests should use disposable instances of both target versions, verify all FK and key metadata, round-trip boundary values and exercise concurrent booking and failed transfer rollback.
+1. **Project owner** — D1 and D2 are approved and recorded. Resolve D3 (login equality and credential representation), then the remaining C rows above. Escalate any required logical change before modifying the mapping. Leave unrelated open policies visible. The proposed adjustments in this report are separate from the frozen design.
+2. **Database and application engineers** — Validate MySQL 9.7 LTS as the primary target and 8.4 LTS as fallback, confirm full-key capacity, value and time transport, error handling and a rule-by-rule enforcement plan. For each rule, name the enforcing component and give one acceptance case and one rejection case. After separate implementation approval, synchronize any authorized mapping changes and rerun the structural checks.
+3. **Independent reviewer** — Require unchanged baseline evidence, resolution of high-risk items, 9.7/8.4 compatibility evidence and explicit authorization before moving to Phase 2. Later, separately authorized tests should use disposable instances of both target versions, verify all FK and key metadata, round-trip boundary values and exercise concurrent booking and failed transfer rollback.
 
 **Local evidence.** On the Apple Silicon Mac, macOS 27.2.1 and Git 2.50.1 were available. The local server executable and client report Homebrew MySQL 26.7.0. The live process uses that executable and listens on IPv4 loopback at 3306 and 33060. The [Phase 1 environment check][review] also records the local sockets and Workbench installation. No server login, SQL, DDL, installation or database modification occurred. The primary checkout’s staged work was left in place. This review makes no change to the mapping, baseline or Phase 1 review.
 
