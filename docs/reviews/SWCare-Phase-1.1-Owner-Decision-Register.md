@@ -61,36 +61,47 @@ This approval applies only to attributes classified as **Identifier** in the map
 
 The reviewed `mapping.csv` already assigns `VARCHAR(64)` and `utf8mb4_0900_bin` to all 107 Identifier attributes. No mapping CSV, relation-sheet, key-register, foreign-key-register or logical-schema change is required for D2. The approval is recorded in the implementation README and this register.
 
-### D3 — Login equality and credential representation
+### D3 — Login case-sensitivity policy
 
-**Status: PARTIALLY APPROVED · 13 December 2026**
+**Status: CASE-SENSITIVITY APPROVED · 13 December 2026**
 
 **Owner-approved decision**
 
-- Login equality is **case-sensitive**.
-- Two login values that differ only by letter case are distinct login values for uniqueness and lookup.
-- Do not apply automatic lowercasing or case-folding before persistence or comparison.
+- `ACCOUNT.LOGIN` equality is **case-sensitive**.
+- Two login values that differ only by letter case are distinct for lookup and the unique alternate key.
+- Do not lowercase or case-fold login values before persistence, lookup or comparison.
 
 **Current physical mapping retained provisionally**
 
 - `ACCOUNT.LOGIN`: `VARCHAR(320)`, candidate key, currently mapped with `utf8mb4_0900_bin`.
 - `ACCOUNT.CREDENTIAL_PROOF`: `VARBINARY(512)`.
 
-**Still requiring technical verification or a separate decision**
+**Technical assessment of the current collation**
 
-- Accepted login formats and whether login is always an email address.
-- Whether surrounding whitespace is rejected, preserved or normalized; case-sensitive approval does not itself approve trimming.
-- Unicode normalization/equivalence behavior under the chosen MySQL collation and application input path.
-- Whether the maximum encoded credential verifier fits 512 bytes, based on the actual credential format and algorithm.
-- Lossless transport and comparison behavior across the application driver and MySQL 9.7.
+The MySQL 9.7 manual documents `utf8mb4_0900_bin` as a `NO PAD` collation whose collating weight is the `utf8mb4` encoding bytes. It therefore supports the approved case-sensitive behavior, but it also makes trailing spaces significant and distinguishes different encoded Unicode sequences. The Phase 1.1 review notes that composed and decomposed spellings can compare differently. The owner's approval covers case sensitivity only; it does not approve a whitespace or Unicode-normalization policy. See the [MySQL 9.7 Unicode collation reference](https://dev.mysql.com/doc/refman/9.7/en/charset-unicode-sets.html) and [binary collation comparison reference](https://dev.mysql.com/doc/refman/9.7/en/charset-binary-collations.html).
 
-The case-sensitivity decision is recorded, but D3 is not fully closed until the remaining input and credential-storage questions are evidenced. No credential format or login normalization rule is invented by this register.
+The 320-character login width can require up to 1,280 bytes under `utf8mb4`. The independent review found that the full key fits the documented DYNAMIC key limits with 8 KiB or 16 KiB InnoDB pages, but not the smaller 4 KiB/COMPACT cases. The actual selected server configuration still needs verification.
+
+**Still requiring a separate decision or technical verification**
+
+- Whether leading/trailing whitespace is rejected at input or treated as part of the login.
+- Whether Unicode normalization is applied (and, if so, which form) while preserving case.
+- Accepted login formats; the requirements specify a unique login identifier but do not say it must always be an email address.
+- The credential-verifier algorithm, encoding and parameters.
+- Whether the maximum encoded verifier fits the proposed 512-byte `VARBINARY` capacity.
+- Lossless login transport and comparison behavior across the application driver and MySQL 9.7.
+
+**Credential protection boundary**
+
+The logical requirements say stored credentials must not reveal original passwords and must be excluded from profile exports, dashboards and reports (NFR-02). OWASP recommends slow, salted password hashing and identifies Argon2id as its preferred choice. Treat this as an engineering recommendation, not an owner-selected algorithm: choose a vetted password-hashing library and parameters, then measure the maximum encoded verifier in bytes before approving `VARBINARY(512)`. Do not store plaintext passwords or assume that 512 bytes is sufficient without the actual verifier format. See the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+D3's case-sensitivity component is approved. The remaining login-input and credential-storage questions stay open. No credential format, whitespace rule or Unicode normalization rule is invented by this register.
 
 ## Other unresolved owner and engineering decisions
 
 | Topic | Current status | Required next step |
 |---|---|---|
-| H6 — Money | Open | Approve monetary scale, currency vocabulary and handling of nonrepresentable inputs, refunds and overpayments. |
+| D4 — Login whitespace | Open | Decide whether leading/trailing whitespace is rejected or treated as significant. The current `NO PAD` collation treats trailing spaces as significant. |\n| D5 — Login Unicode and format | Open | Decide normalization/equivalence and accepted login formats; the requirements do not restrict login to email. Preserve the approved case-sensitive rule. |\n| D6 — Credential verifier | Open | Select a vetted password-hashing algorithm and parameters; verify the maximum encoded verifier length in bytes against `VARBINARY(512)`. Keep plaintext out of storage and outputs. |\n| H6 — Money | Open | Approve monetary scale, currency vocabulary and handling of nonrepresentable inputs, refunds and overpayments. |
 | H7 — Reporting time | Partially settled | C18 exact elapsed-time arithmetic is settled; approve source-time conventions, reporting zone, service-date basis and reporting boundaries. |
 | Clinical amendment history | Open | Decide whether prior version stores one field or a complete snapshot; bound the serialized representation before selecting storage capacity. |
 | Session and prescription drafts | Open | Identify authoritative publication/bookability and issuance signals without changing approved nullability absent separate approval. |
@@ -105,4 +116,4 @@ The case-sensitivity decision is recorded, but D3 is not fully closed until the 
 4. Keep Phase 2 DDL on hold until the remaining decisions, physical compatibility checks and enforcement plan are reviewed and separately authorized.
 5. Keep PR #17 and PR #18 in draft unless the project owner separately authorizes a status change.
 
-**Current state:** D1 and D2 approved and recorded. D3 login case-sensitivity is partially approved; whitespace, Unicode normalization, accepted formats and credential-verifier capacity remain open. H6, H7, clinical amendment history, draft lifecycle and enforcement decisions remain open. Phase 2 DDL remains on hold.
+**Current state:** D1 and D2 approved and recorded. D3 case-sensitive login equality approved. D4 whitespace handling, D5 Unicode normalization/accepted formats and D6 credential-verifier format/capacity remain open. H6, H7, clinical amendment history, draft lifecycle and enforcement decisions remain open. Phase 2 DDL remains on hold.
