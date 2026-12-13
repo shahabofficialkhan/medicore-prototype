@@ -1,8 +1,8 @@
 # 09 Logical design validation
 
-43 relations • 43 primary keys • 71 foreign keys • 2 pair-key links • 7 collection relations • 8 retained associative entities • 2 weak mappings • 3 subtype relations. All 34 types and 54 business links remain. The corrected model adds no entity or relationship. The correction is project-owner approved and awaits a second independent review.
+43 relations • 43 primary keys • 71 foreign keys • 2 pair-key links • 7 collection relations • 8 retained associative entities • 2 weak mappings • 3 subtype relations. All 34 types and 54 business links remain. The corrected model adds no entity or relationship. **External review recorded 13 December 2026.** The independent verdict supplied by the owner approved revision `c9b7d6ed56c95abce63ec29addb83429f14f9b15` for normalization. This records the external verdict only. No GitHub approval is claimed. The normalization mathematics and no-decomposition result received conditional acceptance. Final sign-off remains pending. SQL DDL and physical implementation remain on hold.
 
-The register has 41 numbered rule groups. These group recurring obligations. The concrete key inventory is 43 primary keys, 71 foreign keys, seven alternate keys, three conditional uniqueness rules and 203 mandatory attribute occurrences including primary keys. Counts overlap and must not be added. Constraint classes indicate the principal mechanism. No physical enforcement strategy is selected.
+The register has 41 numbered rule groups. These group recurring obligations. The concrete key inventory is 43 primary keys, 71 foreign keys, eight alternate keys, three conditional uniqueness rules and 203 mandatory attribute occurrences including primary keys. Counts overlap and must not be added. Constraint classes indicate the principal mechanism. No physical enforcement strategy is selected.
 
 | Check | Result | Evidence or limit |
 |---|---|---|
@@ -22,4 +22,4 @@ The register has 41 numbered rule groups. These group recurring obligations. The
 
 ## Remaining design details
 
-L1, L3 and L4 are resolved in the correction decision record. H1-H8 are retained where they do not block the approved FD decisions. The corrected key and actor decisions are not instructor or independent reviewer sign-off.
+L1, L3 and L4 are resolved in the correction decision record. H1-H8 are retained where they do not block the approved FD decisions. Instructor sign-off is separate.
