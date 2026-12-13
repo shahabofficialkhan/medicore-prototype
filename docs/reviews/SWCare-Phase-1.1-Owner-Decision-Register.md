@@ -12,7 +12,7 @@ This register records explicit project-owner approvals. It separates approved de
 
 ### D1 — MySQL compatibility target
 
-<badge>APPROVED · 13 December 2026</badge>
+**Status: APPROVED · 13 December 2026**
 
 | Item | Approved decision |
 |---|---|
@@ -65,7 +65,7 @@ The reviewed `mapping.csv` already assigns `VARCHAR(64)` and `utf8mb4_0900_bin` 
 
 ### D3 — Login equality and credential representation
 
-<badge color="warning">OPEN</badge>
+**Status: OPEN**
 
 Current proposal in the Phase 1 mapping:
 
