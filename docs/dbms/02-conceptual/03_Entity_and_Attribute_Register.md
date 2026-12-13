@@ -1,5 +1,5 @@
 # 03  Attribute register
-Requiredness is a proposed minimum for a completed record. Optional event times become mandatory when the event occurs. Repeated values remain conceptual collections. Qualification and symptom values can repeat independently. Profile permissions, issuer identity and dates are evaluated at the event time. Composite histories group their components per event. Identifiers are conceptual labels. A weak identifier combines its owner with the partial number. Age, bed state and slot availability are calculated.
+Requiredness is a proposed minimum for a completed record. Optional event times become mandatory when the event occurs. Repeated values remain conceptual collections. Qualification and symptom values can repeat independently. Profile permissions, issuer identity and dates are evaluated at the event time. History events use dedicated identifiers so repeated identical events remain separate. AFFILIATION_REVIEW.REASON is optional. Identifiers are conceptual labels. A weak identifier combines its owner with the partial number. The key for Unit is (Department, Branch); Registration is unique by Hospital and Local reference; Slot is unique by Session and start; Report is versioned by Test Order and version number. Age, bed state and slot availability are calculated.
 | Entity | Attribute | Definition | Classification | Presence | Candidate identifier |
 |---|---|---|---|---|---|
 | Person | Person code | Unique label for Person | Simple / one / stored | Required | Full |
@@ -51,7 +51,8 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Affiliation | Decision | Current request disposition | Simple / one / stored | Required | — |
 | Affiliation | Effective from | Start of an approved working arrangement | Simple / one / stored | Optional | — |
 | Affiliation | Ends at | End of the interval or authority | Simple / one / stored | Optional | — |
-| Affiliation | Review history | Ordered action, reviewer, time and reason | Composite / many / stored | Optional | — |
+| Affiliation | Review event code | Unique identifier for one review event | Simple / one / stored | Required | Full |
+| Affiliation | Review history | Action, reviewer and time; reason may be absent | Composite / many / stored | Optional | — |
 | Placement | Placement code | Unique label for Placement | Simple / one / stored | Required | Full |
 | Placement | Valid from | First effective instant of the grant or assignment | Simple / one / stored | Required | — |
 | Placement | Ends at | End of the interval or authority | Simple / one / stored | Optional | — |
@@ -63,6 +64,7 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Hospital | Registration details | Institutional registration particulars | Simple / one / stored | Required | — |
 | Hospital | State | Active or inactive status | Simple / one / stored | Required | — |
 | Hospital | Preferences | Selected alert settings | Simple / many / stored | Optional | — |
+| Hospital | Setting event code | Unique identifier for one settings-history event | Simple / one / stored | Required | Full |
 | Hospital | Settings history | Changed preference, editor and time | Composite / many / stored | Optional | — |
 | Branch | Branch code | Unique label for Branch | Simple / one / stored | Required | Full |
 | Branch | Title | Public name used in directories | Simple / one / stored | Required | — |
@@ -84,7 +86,7 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Staff Duty | Valid from | First effective instant of the grant or assignment | Simple / one / stored | Required | — |
 | Staff Duty | Ends at | End of the interval or authority | Simple / one / stored | Optional | — |
 | Registration | Registration code | Unique label for Registration | Simple / one / stored | Required | Full |
-| Registration | Local reference | Hospital-issued patient number | Simple / one / stored | Required | — |
+| Registration | Local reference | Hospital-issued patient number, unique within the hospital | Simple / one / stored | Required | Alternate (with hospital) |
 | Registration | Registered at | Event time for registration (registered) | Simple / one / stored | Required | — |
 | Session | Session code | Unique label for Session | Simple / one / stored | Required | Full |
 | Session | Starts at | Beginning of a work or capacity interval | Simple / one / stored | Required | — |
@@ -92,14 +94,14 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Session | Mode | Online or in person | Simple / one / stored | Required | — |
 | Session | Slot duration | Length of one offered visit | Simple / one / stored | Required | — |
 | Slot | Slot code | Unique label for Slot | Simple / one / stored | Required | Full |
-| Slot | Starts at | Beginning of a work or capacity interval | Simple / one / stored | Required | — |
+| Slot | Starts at | Beginning of a work or capacity interval; unique within its session | Simple / one / stored | Required | Alternate (with session) |
 | Slot | Ends at | End of the interval or authority | Simple / one / stored | Required | — |
 | Slot | Availability | Computed from blocks and live claims | Simple / one / derived | Computed | — |
 | Block | Block code | Unique label for Block | Simple / one / stored | Required | Full |
 | Block | Starts at | Beginning of a work or capacity interval | Simple / one / stored | Required | — |
 | Block | Ends at | End of the interval or authority | Simple / one / stored | Required | — |
 | Block | Reason | Recorded explanation for the exception | Simple / one / stored | Required | — |
-| Block | Recorded by | Person responsible for entering the exception | Simple / one / stored | Required | — |
+| Block | Recorded by | Person responsible for entering the exception; references Person | Simple / one / stored | Required | — |
 | Appointment | Booking reference | Unique label for Appointment | Simple / one / stored | Required | Full |
 | Appointment | Confirmed at | Event time for appointment (confirmed) | Simple / one / stored | Required | — |
 | Appointment | Outcome | Confirmed, cancelled, replaced, missed or completed | Simple / one / stored | Required | — |
@@ -114,7 +116,7 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Change | Decided at | Event time for change (decided) | Simple / one / stored | Optional | — |
 | Change | Response | Patient acceptance or refusal | Simple / one / stored | Optional | — |
 | Change | Responded at | Event time for change (responded) | Simple / one / stored | Optional | — |
-| Change | Decided by | Authorised decision maker | Simple / one / stored | Optional | — |
+| Change | Decided by | Authorised decision maker, linked to Person | Simple / one / stored | Optional | — |
 | Consultation | Visit code | Unique label for Consultation | Simple / one / stored | Required | Full |
 | Consultation | Started at | Event time for consultation (started) | Simple / one / stored | Required | — |
 | Consultation | Completed at | Event time for consultation (completed) | Simple / one / stored | Optional | — |
@@ -124,7 +126,8 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Consultation | Plan | Agreed course of care | Simple / one / stored | Optional | — |
 | Consultation | Follow up | Instructions for a subsequent visit | Simple / one / stored | Optional | — |
 | Consultation | Release state | Visibility of signed clinical content | Simple / one / stored | Required | — |
-| Consultation | Amendments | Correction, author, timestamp and prior version | Composite / many / stored | Optional | — |
+| Consultation | Amendment code | Unique identifier for one amendment event | Simple / one / stored | Required | Full |
+| Consultation | Amendments | Correction, author, timestamp and prior version, separately identified per event | Composite / many / stored | Optional | — |
 | Diagnosis | Finding code | Unique label for Diagnosis | Simple / one / stored | Required | Full |
 | Diagnosis | Description | Text describing the finding, item or service | Simple / one / stored | Required | — |
 | Diagnosis | Recorded at | Event time for diagnosis (recorded) | Simple / one / stored | Required | — |
@@ -141,6 +144,8 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Test Order | Requested at | Event time for test order (requested) | Simple / one / stored | Required | — |
 | Test Order | Order state | Outstanding, reported or cancelled | Simple / one / stored | Required | — |
 | Report | Report code | Unique label for Report | Simple / one / stored | Required | Full |
+| Report | Version number | Order-local version number | Simple / one / stored | Required | Alternate (with order) |
+| Report | Current released | Whether this is the current released result | Simple / one / stored | Required | — |
 | Report | Source | Origin of the information | Simple / one / stored | Required | — |
 | Report | Result | External findings or document reference | Simple / one / stored | Required | — |
 | Report | Received at | Event time for report (received) | Simple / one / stored | Required | — |
@@ -162,3 +167,4 @@ Requiredness is a proposed minimum for a completed record. Optional event times 
 | Occupancy | Movement code | Identity of one occupancy interval | Simple / one / stored | Required | Full |
 | Occupancy | Entered at | Event time for occupancy (entered) | Simple / one / stored | Required | — |
 | Occupancy | Exited at | Event time for occupancy (exited) | Simple / one / stored | Optional | — |
+| Change Slot | Accepted at | Event time when the patient accepted this offered slot | Simple / one / stored | Optional | — |

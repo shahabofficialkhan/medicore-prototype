@@ -1,8 +1,8 @@
-# SWCare • Initial relational schema
+# SWCare • Corrected relational schema
 
 PK = primary key. All PK parts together identify one row. AK = additional candidate key. U = unique only when supplied. ? = nullable. Every other attribute is required. Matching F numbers denote one reference, including the two parts of the reference to BED. T numbers locate relations in the drawing. Labels are logical names, independent of a particular DBMS.
 
-All key labels and source identifiers below correspond to registers 03–05 and 08. The three compound history keys are provisional under L1. No delete or update propagation policy is assumed.
+This corrected text schema and its relation, key, foreign-key and integrity registers control the FD resubmission. The accompanying PNG and Draw.io files retain the 12 December baseline view and do not show the correction keys or added actor references. All key labels and source identifiers below correspond to registers 03–05 and 08. History rows use dedicated event identifiers. No delete or update propagation policy is assumed. The event identifiers do not imply chronological ordering.
 
 ## Identity and access
 
@@ -247,18 +247,16 @@ BLOCK(
     STARTS_AT,
     ENDS_AT,
     REASON,
-    RECORDED_BY,
+    RECORDED_BY [FK F67],
     DOCTOR_CODE [FK F15]
 )
 ```
 
 - Candidate keys: (BLOCK_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
-- Source: Block • R26 • FR-16, FR-18 • A06, U3
-- F15 (DOCTOR_CODE) → DOCTOR (PERSON_CODE) · R26
 
 ## Hospitals and sites
+- F15 (DOCTOR_CODE) → DOCTOR (PERSON_CODE) · R26
+- F67 (RECORDED_BY) → PERSON (PERSON_CODE) · L4
 
 ### T13 • HOSPITAL
 
@@ -303,22 +301,24 @@ HOSPITAL_PREFERENCE(
 
 ### T15 • HOSPITAL_SETTING_HISTORY
 
-One occurrence of settings history for Hospital.
+One setting-change event for Hospital. Dedicated identity preserves repeated identical actions.
 
 ```text
 HOSPITAL_SETTING_HISTORY(
-    HOSPITAL_CODE [PK FK F17],
-    CHANGED_PREFERENCE [PK],
-    EDITOR [PK],
-    CHANGED_AT [PK]
+    SETTING_EVENT_CODE [PK],
+    HOSPITAL_CODE [FK F17],
+    CHANGED_PREFERENCE,
+    EDITOR [FK F68],
+    CHANGED_AT
 )
 ```
 
-- Candidate keys: (HOSPITAL_CODE, CHANGED_PREFERENCE, EDITOR, CHANGED_AT)
+- Candidate keys: (SETTING_EVENT_CODE)
 - Alternate keys: None
 - Other uniqueness: No additional unconditional uniqueness assumed.
 - Source: Hospital / Settings history • MV3 • FR-26, FR-37 • A03
 - F17 (HOSPITAL_CODE) → HOSPITAL (HOSPITAL_CODE) · MV3
+- F68 (EDITOR) → PERSON (PERSON_CODE) · L4
 
 ### T16 • BRANCH
 
@@ -377,14 +377,14 @@ UNIT(
 )
 ```
 
-- Candidate keys: (UNIT_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Candidate keys: (UNIT_CODE) / (DEPARTMENT_CODE, BRANCH_CODE)
+- Alternate keys: (DEPARTMENT_CODE, BRANCH_CODE)
+- Other uniqueness: The pair is unique across all stored Unit rows.
 - Source: Unit • R13, R18, R22 • FR-28, FR-30, FR-33 • A03
-- F20 (DEPARTMENT_CODE) → DEPARTMENT (DEPARTMENT_CODE) · R18
-- F21 (BRANCH_CODE) → BRANCH (BRANCH_CODE) · R22
 
 ## Staff and affiliations
+- F20 (DEPARTMENT_CODE) → DEPARTMENT (DEPARTMENT_CODE) · R18
+- F21 (BRANCH_CODE) → BRANCH (BRANCH_CODE) · R22
 
 ### T19 • STAFF
 
@@ -474,23 +474,25 @@ AFFILIATION(
 
 ### T23 • AFFILIATION_REVIEW
 
-One occurrence of review history for Affiliation.
+One affiliation-review event. The reason is optional and the event has its own identifier.
 
 ```text
 AFFILIATION_REVIEW(
-    AFFILIATION_CODE [PK FK F30],
-    REVIEW_ACTION [PK],
-    REVIEWER [PK],
-    REVIEWED_AT [PK],
-    REASON [PK]
+    REVIEW_EVENT_CODE [PK],
+    AFFILIATION_CODE [FK F30],
+    REVIEW_ACTION,
+    REVIEWER [FK F69],
+    REVIEWED_AT,
+    REASON [?]
 )
 ```
 
-- Candidate keys: (AFFILIATION_CODE, REVIEW_ACTION, REVIEWER, REVIEWED_AT, REASON)
+- Candidate keys: (REVIEW_EVENT_CODE)
 - Alternate keys: None
 - Other uniqueness: No additional unconditional uniqueness assumed.
 - Source: Affiliation / Review history • MV4 • FR-14, FR-29, FR-30 • A04, U2
 - F30 (AFFILIATION_CODE) → AFFILIATION (AFFILIATION_CODE) · MV4
+- F69 (REVIEWER) → PERSON (PERSON_CODE) · L4
 
 ### T24 • PLACEMENT
 
@@ -517,7 +519,7 @@ PLACEMENT(
 
 ### T25 • SESSION
 
-A dated working interval offered by a doctor. Several may occur each day.
+A dated working interval offered by a doctor. Only active sessions are subject to the no-overlap rule; historical sessions remain stored.
 
 ```text
 SESSION(
@@ -542,7 +544,7 @@ SESSION(
 
 ### T26 • SLOT
 
-A reservable interval. Retains identity across cancelled reservations.
+A reservable interval. Retains identity across cancelled reservations. Its start is unique within its session and its duration matches the session duration.
 
 ```text
 SLOT(
@@ -553,9 +555,9 @@ SLOT(
 )
 ```
 
-- Candidate keys: (SLOT_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Candidate keys: (SLOT_CODE) / (SESSION_CODE, STARTS_AT)
+- Alternate keys: (SESSION_CODE, STARTS_AT)
+- Other uniqueness: The composite key is enforced for all stored slots, including history. Each slot has the exact duration declared by its session.
 - Source: Slot • R17, R29, R50 • FR-07, FR-09, FR-15, FR-16, FR-18 • A06, A08, U3
 - F36 (SESSION_CODE) → SESSION (SESSION_CODE) · R17
 
@@ -589,7 +591,7 @@ APPOINTMENT(
 
 ### T28 • CHANGE
 
-A request linked to its original booking. It may fail or lead to a replacement.
+A request linked to its original booking. It stores one final response and may fail or lead to a replacement using an accepted offered slot.
 
 ```text
 CHANGE(
@@ -601,7 +603,7 @@ CHANGE(
     DECIDED_AT [?],
     RESPONSE [?],
     RESPONDED_AT [?],
-    DECIDED_BY [?],
+    DECIDED_BY [FK F71 ?],
     REQUESTER_CODE [FK F41],
     ORIGINAL_REFERENCE [FK F42],
     REPLACEMENT_REFERENCE [U FK F43 ?],
@@ -611,12 +613,12 @@ CHANGE(
 
 - Candidate keys: (REQUEST_CODE)
 - Alternate keys: None
-- Other uniqueness: Replacement reference, when present. See C04 and C22.
-- Source: Change • R30, R31, R32, R50, R51 • FR-09, FR-18 • A08, U3
+- Other uniqueness: Replacement reference, when present. See C04 and C22. One final response is stored per request.
 - F41 (REQUESTER_CODE) → PERSON (PERSON_CODE) · R30
 - F42 (ORIGINAL_REFERENCE) → APPOINTMENT (BOOKING_REFERENCE) · R31
 - F43 (REPLACEMENT_REFERENCE) → APPOINTMENT (BOOKING_REFERENCE) · R32
 - F44 (RESPONDER_CODE) → PERSON (PERSON_CODE) · R51
+- F71 (DECIDED_BY) → PERSON (PERSON_CODE) · L4
 
 ### T29 • CHANGE_SLOT
 
@@ -625,13 +627,14 @@ Change offers Slot. One row per distinct pair.
 ```text
 CHANGE_SLOT(
     REQUEST_CODE [PK FK F45],
-    SLOT_CODE [PK FK F46]
+    SLOT_CODE [PK FK F46],
+    ACCEPTED_AT [?]
 )
 ```
 
 - Candidate keys: (REQUEST_CODE, SLOT_CODE)
 - Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Other uniqueness: At most one offer is accepted for a request. An accepted move must use that offered slot.
 - Source: Change offers Slot • R50 • FR-09, FR-18 • U3
 - F45 (REQUEST_CODE) → CHANGE (REQUEST_CODE) · R50
 - F46 (SLOT_CODE) → SLOT (SLOT_CODE) · R50
@@ -650,14 +653,14 @@ REGISTRATION(
 )
 ```
 
-- Candidate keys: (REGISTRATION_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Candidate keys: (REGISTRATION_CODE) / (HOSPITAL_CODE, LOCAL_REFERENCE)
+- Alternate keys: (HOSPITAL_CODE, LOCAL_REFERENCE)
+- Other uniqueness: The local reference is unique within its hospital across all stored registrations.
 - Source: Registration • R07, R08 • FR-32 • A05
-- F47 (PATIENT_CODE) → PATIENT (PERSON_CODE) · R07
-- F48 (HOSPITAL_CODE) → HOSPITAL (HOSPITAL_CODE) · R08
 
 ## Consultations and fees
+- F47 (PATIENT_CODE) → PATIENT (PERSON_CODE) · R07
+- F48 (HOSPITAL_CODE) → HOSPITAL (HOSPITAL_CODE) · R08
 
 ### T31 • CONSULTATION
 
@@ -704,23 +707,25 @@ CONSULTATION_SYMPTOM(
 
 ### T33 • CONSULTATION_AMENDMENT
 
-One occurrence of amendments for Consultation.
+One consultation-amendment event. Repeated identical corrections remain separately identifiable.
 
 ```text
 CONSULTATION_AMENDMENT(
-    VISIT_CODE [PK FK F52],
-    CORRECTION [PK],
-    AUTHOR [PK],
-    AMENDED_AT [PK],
-    PRIOR_VERSION [PK]
+    AMENDMENT_CODE [PK],
+    VISIT_CODE [FK F52],
+    CORRECTION,
+    AUTHOR [FK F70],
+    AMENDED_AT,
+    PRIOR_VERSION
 )
 ```
 
-- Candidate keys: (VISIT_CODE, CORRECTION, AUTHOR, AMENDED_AT, PRIOR_VERSION)
+- Candidate keys: (AMENDMENT_CODE)
 - Alternate keys: None
 - Other uniqueness: No additional unconditional uniqueness assumed.
 - Source: Consultation / Amendments • MV7 • FR-19, FR-20, FR-21 • A07, U4
 - F52 (VISIT_CODE) → CONSULTATION (VISIT_CODE) · MV7
+- F70 (AUTHOR) → PERSON (PERSON_CODE) · L4
 
 ### T34 • DIAGNOSIS
 
@@ -826,11 +831,13 @@ TEST_ORDER(
 
 ### T39 • REPORT
 
-An external result version. Preserves the original if a correction arrives.
+An external result version. A per-order version number distinguishes corrections, and one released version may be marked current.
 
 ```text
 REPORT(
     REPORT_CODE [PK],
+    VERSION_NUMBER,
+    IS_CURRENT_RELEASED,
     SOURCE,
     RESULT,
     RECEIVED_AT,
@@ -840,13 +847,13 @@ REPORT(
 )
 ```
 
-- Candidate keys: (REPORT_CODE)
-- Alternate keys: None
-- Other uniqueness: No additional unconditional uniqueness assumed.
+- Candidate keys: (REPORT_CODE) / (ORDER_CODE, VERSION_NUMBER)
+- Alternate keys: (ORDER_CODE, VERSION_NUMBER)
+- Other uniqueness: Version numbers are unique within an order. At most one released version per order is marked current; a current release requires RELEASED_AT.
 - Source: Report • R41 • FR-22 • U4
-- F58 (ORDER_CODE) → TEST_ORDER (ORDER_CODE) · R41
 
 ## Inpatient stays
+- F58 (ORDER_CODE) → TEST_ORDER (ORDER_CODE) · R41
 
 ### T40 • ADMISSION
 
@@ -909,7 +916,7 @@ BED(
 
 ### T43 • OCCUPANCY
 
-Time-bounded bed use within a stay. Adjacent assignments preserve transfer history.
+Time-bounded bed use within a stay. Positive half-open intervals preserve contiguous transfers at second-level precision.
 
 ```text
 OCCUPANCY(

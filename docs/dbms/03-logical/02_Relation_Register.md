@@ -1,6 +1,6 @@
 # 02 Relation register
 
-PK = primary key. All PK parts together identify one row. AK = additional candidate key. U = unique only when supplied. ? = nullable. Every other attribute is required. Matching F numbers denote one reference, including the two parts of the reference to BED. T numbers locate relations in the drawing. Labels are logical names, independent of a particular DBMS. Candidate keys are listed with the primary first. CHANGE.REPLACEMENT_REFERENCE is conditionally unique. It cannot identify every row. The detailed signatures follow the register.
+PK = primary key. All PK parts together identify one row. AK = additional candidate key. U = unique only when supplied. ? = nullable. Every other attribute is required. Matching F numbers denote one reference, including the two parts of the reference to BED. T numbers locate relations in the drawing. Labels are logical names, independent of a particular DBMS. Candidate keys are listed with the primary first. CHANGE.REPLACEMENT_REFERENCE is conditionally unique. At most one offer per request may be accepted, and at most one current report per order is marked. These are filtered constraints, not candidate keys. The detailed signatures follow the register.
 
 | Relation | Origin | Purpose | Candidate keys | Nullable fields | Foreign keys |
 |---|---|---|---|---|---|
@@ -18,31 +18,31 @@ PK = primary key. All PK parts together identify one row. AK = additional candid
 | BLOCK | Strong | A doctor’s unavailable interval. It may affect several settings at once. | (BLOCK_CODE) | None | F15 |
 | HOSPITAL | Strong | Registered organisation controlling multiple sites. Distinct from employee accounts. | (HOSPITAL_CODE) | None | None |
 | HOSPITAL_PREFERENCE | Collection | One occurrence of preferences for Hospital. | (HOSPITAL_CODE, PREFERENCE) | None | F16 |
-| HOSPITAL_SETTING_HISTORY | Collection | One occurrence of settings history for Hospital. | (HOSPITAL_CODE, CHANGED_PREFERENCE, EDITOR, CHANGED_AT) | None | F17 |
+| HOSPITAL_SETTING_HISTORY | Collection | One individually identified setting-change event for Hospital. | (SETTING_EVENT_CODE) | None | F17, F68 |
 | BRANCH | Strong | A physical hospital site. Its own contact details and history persist after deactivation. | (BRANCH_CODE) | None | F18 |
 | DEPARTMENT | Strong | Hospital service group. It can operate at different branches. | (DEPARTMENT_CODE) | DESCRIPTION | F19 |
-| UNIT | Associative | One department’s service at a branch. It localises assignments and reporting. | (UNIT_CODE) | None | F20, F21 |
+| UNIT | Associative | One department’s service at a branch. The department-branch pair is unique. | (UNIT_CODE) / (DEPARTMENT_CODE, BRANCH_CODE) | None | F20, F21 |
 | STAFF | Subtype | An individual hospital worker. Permissions follow assignments rather than identity alone. | (PERSON_CODE) / (STAFF_NUMBER) | None | F22 |
 | STAFF_DUTY | Associative | A worker’s scoped responsibility. End dates protect records when access changes. | (DUTY_CODE) | ENDS_AT, BRANCH_CODE | F23, F24, F25 |
 | DUTY_PERMISSION | Collection | One occurrence of permissions for Staff Duty. | (DUTY_CODE, PERMISSION) | None | F26 |
 | AFFILIATION | Associative | One requested or approved working arrangement. Its term and review survive later employment. | (AFFILIATION_CODE) | EFFECTIVE_FROM, ENDS_AT, REVIEWER_STAFF_CODE | F27, F28, F29 |
-| AFFILIATION_REVIEW | Collection | One occurrence of review history for Affiliation. | (AFFILIATION_CODE, REVIEW_ACTION, REVIEWER, REVIEWED_AT, REASON) | None | F30 |
+| AFFILIATION_REVIEW | Collection | One individually identified affiliation-review event. Reason is optional. | (REVIEW_EVENT_CODE) | REASON | F30, F69 |
 | PLACEMENT | Associative | Dated assignment of an approved practitioner to a branch service. Supports transfers between sites. | (PLACEMENT_CODE) | ENDS_AT | F31, F32 |
 | SESSION | Strong | A dated working interval offered by a doctor. Several may occur each day. | (SESSION_CODE) | PRACTICE_CODE, PLACEMENT_CODE | F33, F34, F35 |
-| SLOT | Strong | A reservable interval. Retains identity across cancelled reservations. | (SLOT_CODE) | None | F36 |
+| SLOT | Strong | A reservable interval. Session and start identify one slot; cancelled bookings retain history. | (SLOT_CODE) / (SESSION_CODE, STARTS_AT) | None | F36 |
 | APPOINTMENT | Strong | A reservation for one patient made by a booker. Its reference survives later changes. | (BOOKING_REFERENCE) | ARRIVAL_TIME, QUOTED_FEE, CURRENCY, CHECKIN_STAFF_CODE | F37, F38, F39, F40 |
 | CHANGE | Associative | A request linked to its original booking. It may fail or lead to a replacement. | (REQUEST_CODE) | DECIDED_AT, RESPONSE, RESPONDED_AT, DECIDED_BY, REPLACEMENT_REFERENCE, RESPONDER_CODE | F41, F42, F43, F44 |
-| CHANGE_SLOT | Bridge | Change offers Slot. One row per distinct pair. | (REQUEST_CODE, SLOT_CODE) | None | F45, F46 |
-| REGISTRATION | Associative | Patient enrolment at a hospital. It can precede any booked care. | (REGISTRATION_CODE) | None | F47, F48 |
+| CHANGE_SLOT | Bridge | Change offers Slot. One row per pair; an optional acceptance timestamp records the selected offer. | (REQUEST_CODE, SLOT_CODE) | ACCEPTED_AT | F45, F46 |
+| REGISTRATION | Associative | Patient enrolment at a hospital. The hospital-local reference is unique. | (REGISTRATION_CODE) / (HOSPITAL_CODE, LOCAL_REFERENCE) | None | F47, F48 |
 | CONSULTATION | Strong | One care encounter. It has its own clinical lifecycle beyond confirmation. | (VISIT_CODE) / (BOOKING_REFERENCE) | COMPLETED_AT, COMPLAINT, OBSERVATIONS, PLAN, FOLLOW_UP | F49, F50 |
 | CONSULTATION_SYMPTOM | Collection | One occurrence of symptoms for Consultation. | (VISIT_CODE, SYMPTOM) | None | F51 |
-| CONSULTATION_AMENDMENT | Collection | One occurrence of amendments for Consultation. | (VISIT_CODE, CORRECTION, AUTHOR, AMENDED_AT, PRIOR_VERSION) | None | F52 |
+| CONSULTATION_AMENDMENT | Collection | One individually identified consultation-amendment event. | (AMENDMENT_CODE) | None | F52, F70 |
 | DIAGNOSIS | Strong | A dated clinical finding. Several findings may be recorded in one visit. | (FINDING_CODE) | None | F53 |
 | PAYMENT | Strong | A recorded receipt against an appointment. Its date and amount differ from service value. | (RECEIPT_REFERENCE) | None | F54 |
 | PRESCRIPTION | Strong | Doctor-issued set of instructions. May have multiple medicines and separate issue dates. | (PRESCRIPTION_CODE) | None | F55 |
 | RX_LINE | Weak | A medicine instruction local to one prescription. The same number recurs on other orders. | (PRESCRIPTION_CODE, LINE_NUMBER) | None | F56 |
 | TEST_ORDER | Strong | Request for one diagnostic test. An outstanding order has no report yet. | (ORDER_CODE) | None | F57 |
-| REPORT | Strong | An external result version. Preserves the original if a correction arrives. | (REPORT_CODE) | REVIEWED_AT, RELEASED_AT | F58 |
+| REPORT | Strong | An external result version. Per-order versions are numbered and one released result can be marked current. | (REPORT_CODE) / (ORDER_CODE, VERSION_NUMBER) | REVIEWED_AT, RELEASED_AT | F58 |
 | ADMISSION | Strong | One hospital stay. Readmission creates a new stay, while transfers do not. | (STAY_REFERENCE) | DISCHARGED_AT, DISCHARGE_DOCTOR_CODE | F59, F60, F61 |
 | WARD | Strong | Named care area belonging to a site. ICU is one ward category. | (WARD_CODE) | None | F62 |
 | BED | Weak | Numbered capacity within one ward. A number can recur in other wards. | (WARD_CODE, BED_NUMBER) | None | F63 |

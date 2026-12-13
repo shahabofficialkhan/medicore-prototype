@@ -1,72 +1,78 @@
-# Evidence and limits
+# Exceptions and validation report
 
-The full expansion takes every selected, alternate or implied key K and writes K → A for each attribute A outside K. That gives 207 single-right-side statements. For each alternate or implied key, keep only the arrow back to the selected key. All remaining attributes then follow by transitivity. The reduced set has 186 arrows. A grouped list and a minimal cover express the same basis here.
+**Review status:** Corrected package prepared after the independent review at revision `3e9aef43a28b04888abecf582e1956cc2a410bae`. Project-owner choices were approved on 13 December 2026. Independent re-review is required before normalization.
 
-For every relation, the verification procedure computes X⁺ by starting with X and repeatedly adding each right side whose entire determinant is already present. The procedure stops at a fixed point. It checks mutual implication between the expanded set and the reduced cover. It then drops one determinant component at a time to test for extraneous attributes and removes each dependency in turn to test redundancy. No reduced dependency can be deleted.
+## Reconciled inventory
 
-For key enumeration, any attribute absent from all right sides is mandatory in every key. Starting with that set, the procedure tests all remaining combinations in increasing size and skips supersets of discovered keys. Exactly 48 minimal sets appear under the stated basis. Their business interpretation still depends on the three history assumptions. Each closure test is confined to one relation.
+The corrected logical schema has 43 relations, 249 attribute positions, 43 selected primary keys, 71 foreign-key groups and seven declared alternate keys. The complete minimal candidate-key inventory contains 52 keys, including two OCCUPANCY temporal candidates. The key-generated expanded basis contains 238 single-right-side dependencies. The reduced minimal cover contains 208 dependencies. 6 relations have no nontrivial dependency under this basis.
 
-## Temporal proof
-A stay cannot occupy two beds at once. If two different intervals for that stay started at the same instant, positive duration would make them overlap. C34–35 forbid that overlap. Thus (STAY_REFERENCE, ENTERED_AT) → MOVEMENT_CODE.
+The inventory preserves the 34 conceptual entity types, 54 business relationships, three inheritance links, 43 logical relations and 66 original foreign-key groups. Five actor foreign-key groups were added. The revised design has 249 attribute positions, 203 required attribute occurrences and 71 foreign-key groups. The FD basis includes the seven declared alternate keys plus two derived temporal keys. The resulting total is 52 candidate-key sets; it is not held to the prior total of 48.
 
-The same reasoning applies to a specific bed. The bed is identified by its ward and local number. Therefore (WARD_CODE, BED_NUMBER, ENTERED_AT) → MOVEMENT_CODE. Omitting the ward would confuse distinct beds numbered 04. Omitting the time would confuse successive uses of the same bed.
+## Unconditional functional dependencies
 
-These implications hold for the approved positive intervals, including an open stay. They do not enforce the full no-overlap rule. Two overlapping intervals with different starts could pass the two uniqueness tests and still violate C34.
+The unconditional basis contains only key-generated dependencies from the corrected primary and alternate keys. Candidate keys and closures are relation-local. The complete single-attribute minimal cover has 208 rows; see `03_Minimal_Cover.csv`. It is equivalent to the expanded key-generated basis of 238 arrows. The key closure register has 52 candidates.
 
-## Filtered or conditional dependencies
+## Conditional dependencies
 
-| Relation | Dependency | Scope | Why restricted |
-|---|---|---|---|
-| CHANGE | REPLACEMENT_REFERENCE → REQUEST_CODE | C04 • Present replacement values only | Many requests may lack successors. The optional reference is not a whole-relation key. |
-| CHANGE | ORIGINAL_REFERENCE → REPLACEMENT_REFERENCE | C22 • Successful moves only | Rejected and cancelled attempts remain. Several requests can concern one original. |
-| APPOINTMENT | SLOT_CODE → BOOKING_REFERENCE | C19 • Active claims only | Booking B1 is cancelled and B2 reserves the released slot. Both rows survive. |
-| AFFILIATION | DOCTOR_CODE → AFFILIATION_CODE | C13 • Approved permanent terms active at one fixed instant | The doctor may have past permanent terms and simultaneous visiting contracts. |
-| STAFF_DUTY | BRANCH_CODE → HOSPITAL_CODE | C11 • Branch specified | A branch has one owner. Organisation-wide duties may omit a branch. |
-| SESSION | PRACTICE_CODE → DOCTOR_CODE | C16 • Independent sessions | The practice has one owner. Hospital sessions lack this practice value. |
-| SESSION | PLACEMENT_CODE → DOCTOR_CODE | C14–16 • Hospital sessions | The assigned affiliation identifies the doctor. Independent sessions lack placement. |
-| OCCUPANCY | STAY_REFERENCE → MOVEMENT_CODE and (WARD_CODE, BED_NUMBER) → MOVEMENT_CODE | C34 • Current intervals at a fixed instant | Closed intervals remain. Neither determinant identifies a movement across the entire history. |
-| OCCUPANCY | Stay or full bed identity plus EXITED_AT → MOVEMENT_CODE | C34–35 • Closed intervals only | Positive intervals cannot end together for the same resource. Active rows lack exit times. |
-| SLOT | SESSION_CODE, STARTS_AT → ENDS_AT and conversely with ENDS_AT | C17–18 • If every slot exactly matches the declared session duration | Confirm whether the duration is fixed or permits exceptions. Equal start times do not establish slot-code uniqueness. |
-| SESSION | DOCTOR_CODE, STARTS_AT → SESSION_CODE | C18 • If every stored session is mutually exclusive for the doctor | The restriction on conflicting availability does not state whether historical or blocked sessions can coexist at the same start. |
-| SESSION | PRACTICE_CODE, PLACEMENT_CODE → DOCTOR_CODE | C15–16 • Under an explicit absent-value convention only | Exactly one setting is present. Retain the two populated subsets above rather than assume nullable key semantics. |
-
-## Join paths
-
-| Question | Path | Meaning |
+| Relation | Rule | Scope and treatment |
 |---|---|---|
-| Booking to practitioner | APPOINTMENT.SLOT_CODE → SLOT.SESSION_CODE → SESSION.DOCTOR_CODE | F39, F36, F33. The booked doctor is found along this path. It is not a column of APPOINTMENT. |
-| Consultation consistency | CONSULTATION.BOOKING_REFERENCE → APPOINTMENT.SLOT_CODE → SLOT.SESSION_CODE → SESSION.DOCTOR_CODE | C26 requires equality with TREATING_DOCTOR_CODE. The local booking reference is already an alternate key. |
-| Service ownership | UNIT.BRANCH_CODE → BRANCH.HOSPITAL_CODE and UNIT.DEPARTMENT_CODE → DEPARTMENT.HOSPITAL_CODE | C11 requires both results to agree. UNIT has no hospital attribute to remove. |
-| Clinical patient | DIAGNOSIS.VISIT_CODE → CONSULTATION.BOOKING_REFERENCE → APPOINTMENT.PATIENT_CODE | Follow the visit to the patient. A booker is not necessarily the person diagnosed. |
-| Bed location | OCCUPANCY.WARD_CODE → WARD.BRANCH_CODE and OCCUPANCY.STAY_REFERENCE → ADMISSION.BRANCH_CODE | C33 requires the same site. No branch attribute exists inside OCCUPANCY. |
-| Receipt totals | PAYMENT.BOOKING_REFERENCE → APPOINTMENT.QUOTED_FEE | Several receipts can join to the same quote. Summing the quote after this join would overstate gross value. |
+| CHANGE | REPLACEMENT_REFERENCE → REQUEST_CODE | Only when the nullable replacement reference is present. This is conditional uniqueness, not a whole-relation candidate key. |
+| CHANGE | ORIGINAL_REFERENCE → REPLACEMENT_REFERENCE | Only successful moves; rejected or cancelled attempts remain, and multiple attempts may concern one original. |
+| APPOINTMENT | SLOT_CODE → BOOKING_REFERENCE | Active claims only. A cancelled booking remains while the slot can be reserved again. |
+| AFFILIATION | DOCTOR_CODE → AFFILIATION_CODE | Approved permanent terms active at one fixed instant only. Historical terms and concurrent visiting contracts remain. |
+| STAFF_DUTY | BRANCH_CODE → HOSPITAL_CODE | Only where a branch is specified; organisation-wide duties may omit it. |
+| SESSION | PRACTICE_CODE → DOCTOR_CODE | Independent-practice sessions only. |
+| SESSION | PLACEMENT_CODE → DOCTOR_CODE | Hospital-placement sessions only. |
+| SESSION | DOCTOR_CODE, STARTS_AT → SESSION_CODE | Active/bookable sessions only. Historical overlaps are retained. This does not imply all session intervals are mutually exclusive outside that scope. |
+| REPORT | ORDER_CODE → REPORT_CODE | Not valid across all report versions. At most one released version per order may be flagged current; the filtered rule is not a candidate key. |
 
-## Unsupported claims
+The approved SLOT alternate key `(SESSION_CODE, STARTS_AT)` is unconditional across stored slots. Every slot exactly matches its session’s declared duration. The corresponding slot end time is also determined by the joined session duration. This does not create a new SESSION key.
 
-| Relation | Do not assume | Reason |
+## Temporal constraints
+
+| Area | Approved constraint | FD consequence |
 |---|---|---|
-| REGISTRATION | HOSPITAL_CODE, LOCAL_REFERENCE → REGISTRATION_CODE | L3 has not established local-number uniqueness. |
-| UNIT | BRANCH_CODE, DEPARTMENT_CODE → UNIT_CODE | L3 explicitly leaves this pair’s uniqueness unconfirmed. |
-| PERSON | CONTACT_PHONE → PERSON_CODE | A family may share a number. Contact is optional. |
-| RX_LINE | MEDICINE_NAME → DOSE | Different instructions may refer to the same medicine. |
-| REPORT | ORDER_CODE → REPORT_CODE | A corrected result may coexist with its predecessor. |
-| GRANT | DELEGATE_CODE, PATIENT_CODE → GRANT_CODE | The same pair can have different authorisations over time. |
-| ADMISSION | PATIENT_CODE → STAY_REFERENCE | A later admission creates a distinct stay. |
-| OCCUPANCY | BED_NUMBER → WARD_CODE | Bed 04 can exist in several wards. |
+| Scheduling | Active/bookable sessions for a doctor cannot overlap. Historical overlaps are retained. | `(DOCTOR_CODE, STARTS_AT) → SESSION_CODE` remains conditional and excluded from the unconditional key inventory. |
+| Slot generation | Slot starts are unique within each session; every slot duration equals its session duration. | `(SESSION_CODE, STARTS_AT)` is a SLOT candidate key. |
+| Occupancy | Intervals are positive, half-open `[ENTERED_AT, EXITED_AT)`, and stored to seconds. Stay and bed intervals cannot overlap. | `(STAY_REFERENCE, ENTERED_AT)` and `(WARD_CODE, BED_NUMBER, ENTERED_AT)` each determine the OCCUPANCY row. |
+| Transfers | The initial movement begins at admission; each transfer is contiguous; an open stay has exactly one current bed; a bed has at most one active stay; final exit equals discharge. | These are temporal constraints. The two occupancy keys remain valid but do not alone enforce all interval rules. MOVEMENT_CODE remains the selected primary key. |
 
-## Historical events
+## Cross-relation checks and lifecycle minima
 
-| ID | Relation | Indistinguishable values | Impact |
-|---|---|---|---|
-| T15 | HOSPITAL_SETTING_HISTORY | Same changed preference, editor and time for one hospital | A second identical action is indistinguishable. A shared timestamp cannot establish edit order. |
-| T23 | AFFILIATION_REVIEW | Same action, reviewer, time and reason for one affiliation | Two reviews can look identical at the stored precision. A reason also cannot be absent if it participates in the key. |
-| T33 | CONSULTATION_AMENDMENT | Same correction, author, time and prior version for one consultation | The record cannot distinguish identical submissions or infer order solely from equal timestamps. |
+- A published session must have at least one slot; a draft may have none.
+- An issued prescription must have at least one line; a draft may have none.
+- A successful replacement must use the slot offered and accepted for that request. CHANGE_SLOT.ACCEPTED_AT records acceptance; at most one offer may be accepted per request. The replacement reference and original-reference rules remain conditional.
+- Actor fields EDITOR, REVIEWER, AUTHOR, RECORDED_BY and DECIDED_BY reference PERSON_CODE. DECIDED_BY remains optional. The existing affiliation reviewer staff reference remains unchanged.
+- Reports are versioned per test order. `(ORDER_CODE, VERSION_NUMBER)` is alternate key. `IS_CURRENT_RELEASED` marks the current released result; at most one version is current for each order, and a current version must have RELEASED_AT.
+- FR-21 vital measurements remain within optional CONSULTATION.OBSERVATIONS for this scope. No new relation was added.
+- CHANGE stores one final response per request. No response-history relation was added.
 
-## Review
-Under this basis, RX_LINE has a composite key with non-key payload. No proper subset determines an instruction. OCCUPANCY has composite alternative keys. Their proper subsets do not determine non-prime attributes in the modelled cover. The ten key-only relations have no non-key payload. Their full-tuple keys give only trivial dependencies unless the business supplies a smaller determinant.
+Minimum participation, lifecycle transitions, interval exclusion, accepted-offer validation and joined actor/site checks are constraints or service rules. They are not added as unconditional FDs.
 
-Selecting a primary identifier and then following an alternate key is transitive inference, but the intermediate is itself a key. That does not establish a transitive dependency through a non-key determinant. The branch and session subsets in the register need separate review. Joined paths must not be mistaken for local dependencies.
+## Key and minimal-cover verification
 
-The first review decision concerns repeated historical actions. Retain the current set keys for this analysis. If the project must preserve identical submissions as distinct events, approve a separate event identity or an owner-scoped sequence before relying on those histories. No identifier has been added.
+| Check | Result |
+|---|---|
+| Relation / attribute inventory | 43 relations, 249 positions reconciled from the corrected schema. |
+| Primary and alternate keys | 43 selected PKs and 7 alternate keys cross-checked against the key register. |
+| Candidate-key enumeration | 52 minimal candidate keys independently enumerated; every closure covers its relation. |
+| Composite-key minimality | Every component removal yields a smaller closure, including both OCCUPANCY temporal candidates and all bridge keys. |
+| Expanded FD basis | 238 key-generated single-RHS dependencies reconstructed. |
+| Reduced cover | 208 dependencies; no extraneous LHS attribute and no redundant dependency found. |
+| Equivalence | Expanded set and reduced cover mutually imply one another within each relation. |
+| Separations | Conditional FDs, temporal constraints, cross-relation checks and joins remain outside the unconditional FD cover. |
+| Normalization | Not started. No 1NF, 2NF, 3NF or BCNF claim. No SQL DDL or physical implementation. |
 
-Confirm whether session duration is exact for every slot and how overlapping inactive sessions are represented. Retain the unresolved L2–L4 and H1–H8 details in the approved logical package. No normal form has been assigned, and no relation has been decomposed.
+## Change log
+
+| Area | Change |
+|---|---|
+| T15, T23, T33 | Added dedicated history event identifiers; made review reason optional. |
+| UNIT, REGISTRATION | Approved composite alternate keys and added corresponding FDs. |
+| SLOT, SESSION | Added session-start alternate key; exact slot duration; active-only doctor overlap policy. |
+| CHANGE / CHANGE_SLOT | Confirmed one final response per request; added accepted-offer timestamp and replacement consistency rule. |
+| REPORT | Added per-order version number and current released-result marker. |
+| OCCUPANCY | Specified half-open second-precision intervals, no gaps, no overlaps and current-bed rules; retained MOVEMENT_CODE PK. |
+| Actor references | Added five optional/required PERSON foreign-key groups F67–F71. |
+| Vitals | Kept the existing OBSERVATIONS field; no relation added. |
+| Mathematics | Recomputed candidate keys, closures and minimal cover; prior totals are superseded. |

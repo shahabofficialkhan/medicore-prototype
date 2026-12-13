@@ -13,7 +13,7 @@ Specialisation is partial and overlapping. A person with no subtype may book. A 
 
 | Link | Weak type | PK | Test |
 |---|---|---|---|
-| R38 | RX_LINE | PRESCRIPTION_CODE, LINE_NUMBER | A prescription must retain at least one line. Line 1 can occur on different prescriptions. |
+| R38 | RX_LINE | PRESCRIPTION_CODE, LINE_NUMBER | An issued prescription must retain at least one line; a draft may have none. Line 1 can occur on different prescriptions. |
 | R45 | BED | WARD_CODE, BED_NUMBER | A number may repeat across wards. OCCUPANCY references both parts as a single FK. |
 
 ## Independent association identities

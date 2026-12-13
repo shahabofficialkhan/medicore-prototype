@@ -20,7 +20,7 @@ No recursive edge is needed. A Change links the original and possible successor 
 | R14 | Doctor | publishes | Session | Binary | — | FR-15 | A06 | Every offered session has one responsible doctor. A new doctor need not publish. |
 | R15 | Session | uses | Practice | Binary | — | FR-14, FR-15 | A04 | Only independent sessions use a practice. A practice can host many dates. |
 | R16 | Session | uses | Placement | Binary | Placement | FR-15, FR-30 | A04 | Only hospital sessions use a placement. A placement may have no calendar yet. |
-| R17 | Session | contains | Slot | Binary | — | FR-15 | A06 | A published session offers at least one slot. Slots belong to a single session. |
+| R17 | Session | contains | Slot | Binary | — | FR-15 | A06 | A draft session may have no slots; a published session must offer at least one. Each slot belongs to exactly one session. |
 | R18 | Department | operates via | Unit | Binary | Unit | FR-28 | A03 | One service is for one department. A department may precede site rollout. |
 | R19 | Doctor | practises | Specialty | Binary | — | FR-06, FR-13 | A03 | A draft profile and an unused specialty can both stand alone. Multiple disciplines can be shared. |
 | R20 | Hospital | owns | Department | Binary | — | FR-28 | A03 | Each department is hospital-specific. Setup can precede department creation. |
@@ -41,7 +41,7 @@ No recursive edge is needed. A Change links the original and possible successor 
 | R35 | Doctor | conducts | Consultation | Binary | — | FR-20 | U4 | Each encounter has one treating author. Doctors can have many or none. |
 | R36 | Staff | checks in | Appointment | Binary | — | FR-33 | A05 | Each in-person check-in has one responsible worker. Online or future visits have none. |
 | R37 | Consultation | issues | Prescription | Binary | — | FR-22 | U4 | Each prescription belongs to one visit. Treatment may require none. |
-| R38 | Prescription | identifies | Rx Line | Identifying | — | FR-22 | U4 | One issued prescription owns one or more numbered instructions. Each line requires its owner. |
+| R38 | Prescription | identifies | Rx Line | Identifying | — | FR-22 | U4 | A draft prescription may have no lines; an issued prescription must have at least one. Each line requires its owner. |
 | R39 | Consultation | records | Diagnosis | Binary | — | FR-21 | U4 | One finding belongs to one consultation. Several or no findings may be recorded. |
 | R40 | Consultation | orders | Test Order | Binary | — | FR-22 | U4 | One encounter orders each test. Many visits require none. |
 | R41 | Test Order | returns | Report | Binary | — | FR-22 | U4 | An order may await results or have corrected reports. Each report corresponds to one order. |

@@ -1,6 +1,6 @@
 # 03 Primary keys
 
-All primary key components are mandatory. L1 records the limits of using all supplied history components to distinguish occurrences.
+All primary key components are mandatory. Dedicated history identifiers preserve repeated identical events.
 
 | Relation | Primary key | Reason |
 |---|---|---|
@@ -18,7 +18,7 @@ All primary key components are mandatory. L1 records the limits of using all sup
 | BLOCK | BLOCK_CODE | Approved identifier of the block. |
 | HOSPITAL | HOSPITAL_CODE | Approved identifier of the hospital. |
 | HOSPITAL_PREFERENCE | HOSPITAL_CODE, PREFERENCE | A given value occurs once per owner. |
-| HOSPITAL_SETTING_HISTORY | HOSPITAL_CODE, CHANGED_PREFERENCE, EDITOR, CHANGED_AT | Owner and complete event tuple, pending L1. |
+| HOSPITAL_SETTING_HISTORY | SETTING_EVENT_CODE | Dedicated event identity preserves repeated identical changes. |
 | BRANCH | BRANCH_CODE | Approved identifier of the branch. |
 | DEPARTMENT | DEPARTMENT_CODE | Approved identifier of the department. |
 | UNIT | UNIT_CODE | Retain the approved code so the relationship has its own identity. |
@@ -26,7 +26,7 @@ All primary key components are mandatory. L1 records the limits of using all sup
 | STAFF_DUTY | DUTY_CODE | Retain the approved code so the relationship has its own identity. |
 | DUTY_PERMISSION | DUTY_CODE, PERMISSION | A given value occurs once per owner. |
 | AFFILIATION | AFFILIATION_CODE | Retain the approved code so the relationship has its own identity. |
-| AFFILIATION_REVIEW | AFFILIATION_CODE, REVIEW_ACTION, REVIEWER, REVIEWED_AT, REASON | Owner and complete event tuple, pending L1. |
+| AFFILIATION_REVIEW | REVIEW_EVENT_CODE | Dedicated event identity preserves repeated reviews; reason may be absent. |
 | PLACEMENT | PLACEMENT_CODE | Retain the approved code so the relationship has its own identity. |
 | SESSION | SESSION_CODE | Approved identifier of the session. |
 | SLOT | SLOT_CODE | Approved identifier of the slot. |
@@ -36,7 +36,7 @@ All primary key components are mandatory. L1 records the limits of using all sup
 | REGISTRATION | REGISTRATION_CODE | Retain the approved code so the relationship has its own identity. |
 | CONSULTATION | VISIT_CODE | Approved identifier of the consultation. |
 | CONSULTATION_SYMPTOM | VISIT_CODE, SYMPTOM | A given value occurs once per owner. |
-| CONSULTATION_AMENDMENT | VISIT_CODE, CORRECTION, AUTHOR, AMENDED_AT, PRIOR_VERSION | Owner and complete event tuple, pending L1. |
+| CONSULTATION_AMENDMENT | AMENDMENT_CODE | Dedicated event identity preserves repeated identical amendments. |
 | DIAGNOSIS | FINDING_CODE | Approved identifier of the diagnosis. |
 | PAYMENT | RECEIPT_REFERENCE | Approved identifier of the payment. |
 | PRESCRIPTION | PRESCRIPTION_CODE | Approved identifier of the prescription. |
@@ -55,3 +55,7 @@ All primary key components are mandatory. L1 records the limits of using all sup
 | ACCOUNT | LOGIN | Approved alternate identifier |
 | STAFF | STAFF_NUMBER | Approved alternate identifier |
 | CONSULTATION | BOOKING_REFERENCE | R34 • one consultation per booking |
+| UNIT | DEPARTMENT_CODE, BRANCH_CODE | Approved uniqueness decision • one unit per department and branch |
+| SLOT | SESSION_CODE, STARTS_AT | Approved uniqueness decision • one slot start per session |
+| REGISTRATION | HOSPITAL_CODE, LOCAL_REFERENCE | Approved uniqueness decision • one local reference per hospital |
+| REPORT | ORDER_CODE, VERSION_NUMBER | Approved version identity • one version number per test order |

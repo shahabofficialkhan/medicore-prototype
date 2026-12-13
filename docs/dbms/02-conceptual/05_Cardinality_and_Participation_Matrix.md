@@ -20,7 +20,7 @@ Read A→B as the number of B instances allowed for one A. Endpoint labels sit b
 | R14 | Doctor / Session | 0..* | 1..1 | Every offered session has one responsible doctor. A new doctor need not publish. |
 | R15 | Session / Practice | 0..1 | 0..* | Only independent sessions use a practice. A practice can host many dates. |
 | R16 | Session / Placement | 0..1 | 0..* | Only hospital sessions use a placement. A placement may have no calendar yet. |
-| R17 | Session / Slot | 1..* | 1..1 | A published session offers at least one slot. Slots belong to a single session. |
+| R17 | Session / Slot | 0..* (draft); 1..* (published) | 1..1 | Draft sessions may have no slots; publication requires at least one. Every slot belongs to exactly one session. |
 | R18 | Department / Unit | 0..* | 1..1 | One service is for one department. A department may precede site rollout. |
 | R19 | Doctor / Specialty | 0..* | 0..* | A draft profile and an unused specialty can both stand alone. Multiple disciplines can be shared. |
 | R20 | Hospital / Department | 0..* | 1..1 | Each department is hospital-specific. Setup can precede department creation. |
@@ -41,7 +41,7 @@ Read A→B as the number of B instances allowed for one A. Endpoint labels sit b
 | R35 | Doctor / Consultation | 0..* | 1..1 | Each encounter has one treating author. Doctors can have many or none. |
 | R36 | Staff / Appointment | 0..* | 0..1 | Each in-person check-in has one responsible worker. Online or future visits have none. |
 | R37 | Consultation / Prescription | 0..* | 1..1 | Each prescription belongs to one visit. Treatment may require none. |
-| R38 | Prescription / Rx Line | 1..* | 1..1 | One issued prescription owns one or more numbered instructions. Each line requires its owner. |
+| R38 | Prescription / Rx Line | 0..* (draft); 1..* (issued) | 1..1 | Draft prescriptions may have no lines; issue requires at least one. Each line requires its owner. |
 | R39 | Consultation / Diagnosis | 0..* | 1..1 | One finding belongs to one consultation. Several or no findings may be recorded. |
 | R40 | Consultation / Test Order | 0..* | 1..1 | One encounter orders each test. Many visits require none. |
 | R41 | Test Order / Report | 0..* | 1..1 | An order may await results or have corrected reports. Each report corresponds to one order. |
@@ -79,7 +79,7 @@ Read A→B as the number of B instances allowed for one A. Endpoint labels sit b
 | R14 | Doctor / Session | Partial | Total | A06 | Every offered session has one responsible doctor. A new doctor need not publish. |
 | R15 | Session / Practice | Partial | Partial | A04 | Only independent sessions use a practice. A practice can host many dates. |
 | R16 | Session / Placement | Partial | Partial | A04 | Only hospital sessions use a placement. A placement may have no calendar yet. |
-| R17 | Session / Slot | Total | Total | A06 | A published session offers at least one slot. Slots belong to a single session. |
+| R17 | Session / Slot | Partial (draft); total (published) | Total | A06 | Publication requires at least one slot. |
 | R18 | Department / Unit | Partial | Total | A03 | One service is for one department. A department may precede site rollout. |
 | R19 | Doctor / Specialty | Partial | Partial | A03 | A draft profile and an unused specialty can both stand alone. Multiple disciplines can be shared. |
 | R20 | Hospital / Department | Partial | Total | A03 | Each department is hospital-specific. Setup can precede department creation. |
@@ -100,7 +100,7 @@ Read A→B as the number of B instances allowed for one A. Endpoint labels sit b
 | R35 | Doctor / Consultation | Partial | Total | U4 | Each encounter has one treating author. Doctors can have many or none. |
 | R36 | Staff / Appointment | Partial | Partial | A05 | Each in-person check-in has one responsible worker. Online or future visits have none. |
 | R37 | Consultation / Prescription | Partial | Total | U4 | Each prescription belongs to one visit. Treatment may require none. |
-| R38 | Prescription / Rx Line | Total | Total | U4 | One issued prescription owns one or more numbered instructions. Each line requires its owner. |
+| R38 | Prescription / Rx Line | Partial (draft); total (issued) | Total | U4 | Issue requires at least one line. |
 | R39 | Consultation / Diagnosis | Partial | Total | U4 | One finding belongs to one consultation. Several or no findings may be recorded. |
 | R40 | Consultation / Test Order | Partial | Total | U4 | One encounter orders each test. Many visits require none. |
 | R41 | Test Order / Report | Partial | Total | U4 | An order may await results or have corrected reports. Each report corresponds to one order. |

@@ -70,3 +70,9 @@ Each numbered constraint references the complete target primary key. An optional
 | F64 | OCCUPANCY | STAY_REFERENCE | ADMISSION | STAY_REFERENCE | Required | R46 • Admission spans Occupancy |
 | F65 | OCCUPANCY | WARD_CODE, BED_NUMBER | BED | WARD_CODE, BED_NUMBER | Required | R47 • Bed houses Occupancy |
 | F66 | OCCUPANCY | RESPONSIBLE_DOCTOR_CODE | DOCTOR | PERSON_CODE | Required | R48 • Doctor directs Occupancy |
+
+| F67 | BLOCK | RECORDED_BY | PERSON | PERSON_CODE | Required | L4 • Person records the block |
+| F68 | HOSPITAL_SETTING_HISTORY | EDITOR | PERSON | PERSON_CODE | Required | L4 • Person edits hospital setting |
+| F69 | AFFILIATION_REVIEW | REVIEWER | PERSON | PERSON_CODE | Required | L4 • Person reviews affiliation |
+| F70 | CONSULTATION_AMENDMENT | AUTHOR | PERSON | PERSON_CODE | Required | L4 • Person authors amendment |
+| F71 | CHANGE | DECIDED_BY | PERSON | PERSON_CODE | Optional | L4 • Person decides change request |

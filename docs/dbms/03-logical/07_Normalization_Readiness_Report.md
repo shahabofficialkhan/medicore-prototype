@@ -1,17 +1,16 @@
-# 07 Normalization readiness
+# 07 Normalization readiness gate
 
-This assessment follows the initial mapping. No normal form is certified. Next, document business determinants and optional-value semantics, prove minimal keys, test partial and transitive dependencies and check lossless reconstruction and dependency preservation for any proposed decomposition.
+Normalization remains on hold until the corrected functional-dependency analysis receives independent approval. This file records only the current gate and the topics to reassess after approval. It does not assign a normal form or propose a decomposition.
 
-| Review | Relations | What to test |
+| Topic for the next permitted phase | Current basis to carry forward | Boundary |
 |---|---|---|
-| Repeating groups | Seven collections | Avoid concatenating symptoms, qualifications, preferences and permissions. Confirm simple values really are indivisible in their business context. |
-| Candidate dependencies | ACCOUNT and CONSULTATION | Login and account code each identify an account. Booking reference identifies a visit only among consultations. No visit is required for every booking. |
-| Partial dependency | RX_LINE and BED | Test whether dose and duration depend on the full prescription and line pair. Do not copy issue time into RX_LINE or ward type into BED. Those facts depend on the owner alone. |
-| Key-only relations | Two bridges and four simple collections | No non-key payload exists to depend on a subset. Confirm the intended uniqueness of each pair. Do not infer a normal form from this alone. |
-| Event histories | Three composite collections | Owner plus all supplied event fields is a superkey under set semantics. Smaller determinants or simultaneous identical actions could invalidate minimality or lose multiplicity. Resolve L1 before formal key proofs. |
-| Transitive risk | SESSION and CONSULTATION | Practice determines its owner. Placement determines its affiliation and thereby doctor. Booking determines slot, session and doctor. Preserve the explicit doctor roles and test the conditional dependencies before decomposing. |
-| Transitive risk | STAFF_DUTY and UNIT | A specified branch determines a hospital. Check repeated hospital claims for consistency. A department and branch must share an owner without copying a hospital into UNIT. |
-| Insertion anomaly | Hospital and staff | A setup hospital must exist without dummy duties. A slot must exist without a reservation. Create a parent and mandatory first child as one valid operation. |
-| Update anomaly | AFFILIATION and review events | Current decision and reviewer may diverge from history. Reconcile during review. Never propagate a new contact address into unrelated historical identities. |
-| Deletion anomaly | Appointment and occupancy | Deleting cancelled claims or past bed assignments would erase activity. Retain original bookings, past placements and closed intervals. |
-| Aggregation anomaly | PAYMENT and clinical lines | Two receipts joined with two lines produce four rows. Aggregate receipts by booking before comparing with the quoted value. |
+| Repeating values | Seven collection relations retain qualifications, preferences, permissions, symptoms and other repeated facts. | Reassess only after the FD review is approved. |
+| Candidate keys | 52 minimal candidate-key sets are enumerated from the corrected basis, including seven alternate keys and two temporal OCCUPANCY candidates. | Recheck any later business decision that changes keys. |
+| Key-only relations | Six relations have no nontrivial FD under the submitted basis. | This alone does not establish a normal form. |
+| History identity | Three history relations use dedicated event IDs, so identical actions remain distinct. | Event IDs do not prove event order. |
+| Scheduling | Slot identity and duration rules are approved; doctor overlap is limited to active/bookable sessions. | Keep active-session dependencies conditional and historical rows intact. |
+| Conditional uniqueness | Cancelled slot reuse, replacement references, current report marking and other filtered rules remain scoped. | Do not promote filtered rules into unconditional FDs. |
+| Temporal occupancy | Positive half-open second-precision intervals, no overlaps or gaps, and transfer continuity are approved. | MOVEMENT_CODE remains the selected PK; interval exclusion needs separate enforcement. |
+| Cross-relation checks | Patient/booking identity, site consistency, actor identity and accepted replacement slots follow joins or lifecycle constraints. | Do not treat joins or minimum participation as local FDs. |
+
+**Next permitted milestone:** independent approval of the corrected FD package. Only then may the team begin normalization.
