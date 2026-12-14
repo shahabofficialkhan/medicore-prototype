@@ -12,6 +12,7 @@ const proceduresByRole = {
     "app_patient_open_session",
     "app_patient_get_session",
     "app_patient_revoke_session",
+    "app_patient_open_slots",
     "app_patient_bookings",
     "book_slot",
     "request_change",

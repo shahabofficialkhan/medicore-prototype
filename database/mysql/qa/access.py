@@ -64,7 +64,7 @@ expect('locked definer core procedures', run(f"""SELECT COUNT(*) FROM informatio
    AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
 expect('locked definer application procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
  WHERE routine_schema=DATABASE() AND routine_name LIKE 'app_patient_%'
-   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '5')
+   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '6')
 expect('logical business relation inventory unchanged', run("""SELECT COUNT(*) FROM information_schema.tables
  WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name<>'APP_PATIENT_SESSION'"""), '43')
 
@@ -101,6 +101,7 @@ for role, (success, forbidden) in actions.items():
                 expect('patient session resolves', run(f"CALL app_patient_get_session({session_call})", client).splitlines()[0].split('\t')[0], 'P01')
                 run("CALL app_patient_bookings('P01','P01')", client)
                 run("CALL app_patient_bookings('P01','P02')", client, failure='C07 C08')
+                run("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", client)
                 run(f"CALL app_patient_revoke_session({session_call})", client)
                 expect('patient logout revokes session', run(f"CALL app_patient_get_session({session_call})", client), '')
                 revoked_hash = hashlib.sha256(bytes.fromhex(secrets.token_hex(32))).hexdigest()
@@ -150,6 +151,7 @@ for role, (success, forbidden) in actions.items():
             ]
             if role != 'patient':
                 denied_calls.append(("CALL app_patient_get_session(UNHEX(REPEAT('00',32)))", '1370'))
+                denied_calls.append(("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", '1370'))
             for sql, code in denied_calls:
                 run(sql, client, failure=code)
             print('PASS', role, 'allowed workflow and', len(denied_calls), 'denied operations')

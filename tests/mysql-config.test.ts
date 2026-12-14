@@ -6,6 +6,8 @@ import { requireSqliteDriver } from "../lib/database-mode.ts";
 import { formatUtcMysqlDateTimeIso, requireUtcMysqlDateTime } from "../lib/mysql-values.ts";
 import { GET as getPatient } from "../app/api/patient/route.ts";
 import { GET as getSlots } from "../app/api/slots/route.ts";
+import { POST as postBooking } from "../app/api/bookings/route.ts";
+import { validateMysqlSlotFilters } from "../lib/slot-filters.ts";
 
 function environment(role: RuntimeDatabaseRole): Record<string, string> {
   const prefix = `SWCARE_MYSQL_${role.toUpperCase()}`;
@@ -72,7 +74,25 @@ test("validates exact UTC DATETIME text without converting its microseconds", ()
   }
 });
 
-test("refuses SQLite-backed application routes when MySQL is selected or no driver is configured", async () => {
+test("validates MySQL city-level slot filters and bounded search text", () => {
+  const valid = validateMysqlSlotFilters(new URLSearchParams(
+    "city=Lahore&date=2026-12-15&after=17%3A30&doctorName=Dr%20Saad&specialty=General%20medicine"
+  ));
+  assert.deepEqual(valid, {
+    ok: true,
+    filters: {
+      area: "lahore",
+      date: "2026-12-15",
+      after: "17:30",
+      doctorName: "Dr Saad",
+      specialty: "General medicine"
+    }
+  });
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams("city=Johar%20Town")).ok, false);
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams(`city=Lahore&doctorName=${"x".repeat(256)}`)).ok, false);
+});
+
+test("keeps MySQL slot search city-scoped and refuses the SQLite route", async () => {
   const previous = process.env.SWCARE_DB_DRIVER;
   try {
     process.env.SWCARE_DB_DRIVER = "mysql";
@@ -87,7 +107,9 @@ test("refuses SQLite-backed application routes when MySQL is selected or no driv
     const patientStatus = await getPatient(new Request("http://localhost/api/patient"));
     assert.equal(patientStatus.status, 200);
     assert.deepEqual(await patientStatus.json(), { signedIn: false, registrationAvailable: false });
-    assert.equal((await getSlots(new Request("http://localhost/api/slots?area=johar-town"))).status, 503);
+    const neighborhoodSearch = await getSlots(new Request("http://localhost/api/slots?area=johar-town"));
+    assert.equal(neighborhoodSearch.status, 400);
+    assert.equal((await neighborhoodSearch.json()).error.code, "INVALID_INPUT");
 
     delete process.env.SWCARE_DB_DRIVER;
     assert.equal(requireSqliteDriver()?.status, 503);
@@ -95,6 +117,36 @@ test("refuses SQLite-backed application routes when MySQL is selected or no driv
     process.env.SWCARE_DB_DRIVER = "sqlite";
     assert.equal(requireSqliteDriver(), null);
     assert.equal(requireSqliteDriver({ SWCARE_DB_DRIVER: "sqlite", NODE_ENV: "production" })?.status, 503);
+  } finally {
+    if (previous === undefined) delete process.env.SWCARE_DB_DRIVER;
+    else process.env.SWCARE_DB_DRIVER = previous;
+  }
+});
+
+test("MySQL booking requires the patient session and rejects guest booking data", async () => {
+  const previous = process.env.SWCARE_DB_DRIVER;
+  try {
+    process.env.SWCARE_DB_DRIVER = "mysql";
+    const unauthenticated = await postBooking(new Request("http://localhost/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slotId: "MAIN-1", requestId: "request-01", patientId: "P01" })
+    }));
+    assert.equal(unauthenticated.status, 401);
+    assert.equal((await unauthenticated.json()).error.code, "UNAUTHORIZED");
+
+    const guest = await postBooking(new Request("http://localhost/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        slotId: "MAIN-1",
+        requestId: "request-02",
+        patientId: "P01",
+        guest: { name: "Fictional Guest", contact: "guest@example.test" }
+      })
+    }));
+    assert.equal(guest.status, 400);
+    assert.equal((await guest.json()).error.code, "INVALID_INPUT");
   } finally {
     if (previous === undefined) delete process.env.SWCARE_DB_DRIVER;
     else process.env.SWCARE_DB_DRIVER = previous;

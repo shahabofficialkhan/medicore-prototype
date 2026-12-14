@@ -8,14 +8,14 @@ import type { IntakeResponse } from "@/lib/intake";
 type Slot = {
   slotId: string;
   doctorName: string;
-  specialty: string;
+  specialty: string | null;
   clinicName: string;
-  area: string;
+  area: string | null;
   startsAt: string;
-  consultationFeePKR: number;
+  consultationFeePKR: number | string | null;
 };
 
-type Booking = Slot & { status: string; reference: string; attendeeName: string; consultationFeePKR: number };
+type Booking = Slot & { status: string; reference: string; attendeeName: string; consultationFeePKR: number | string | null };
 
 type Filters = {
   area: string;
@@ -40,7 +40,7 @@ type BookingAttempt = {
 };
 type GuestDetails = { name: string; contact: string };
 type Attendee = { type: "myself" | "someone_else"; fullName: string };
-type PatientProfile = { id: string; name: string; email: string; contact: string };
+type PatientProfile = { id: string; name: string; email: string | null; contact: string | null };
 
 class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -49,6 +49,7 @@ class ApiError extends Error {
 }
 
 const initialFilters: Filters = { area: "johar-town", date: "", after: "", specialty: "", doctorName: "" };
+const mysqlInitialFilters: Filters = { area: "lahore", date: "", after: "", specialty: "", doctorName: "" };
 const confirmationKey = "medicore-demo-confirmation";
 const appointmentsKey = "swcare-demo-appointments";
 const attemptKey = "medicore-demo-booking-attempt";
@@ -71,6 +72,15 @@ const timeFormatter = new Intl.DateTimeFormat("en-PK", {
 function formatSlotTime(startsAt: string) {
   const date = new Date(startsAt);
   return `${dateFormatter.format(date)}, ${timeFormatter.format(date)} PKT`;
+}
+
+function formatConsultationFee(fee: number | string | null): string {
+  if (fee === null) return "Fee not quoted";
+  const value = String(fee);
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return "Fee unavailable";
+  const [whole, fraction] = value.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `PKR ${grouped}${fraction ? `.${fraction}` : ""}`;
 }
 
 function canonicalAreaId(value: string | undefined) {
@@ -102,9 +112,11 @@ async function readResponse<T>(response: Response): Promise<T> {
   throw new ApiError(body?.error?.message || "SWCare could not complete this request.", body?.error?.code);
 }
 
-export function BookingPanel({ compact = false, presetFilters, presetSlotId }: { compact?: boolean; presetFilters?: Partial<Filters>; presetSlotId?: string }) {
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+export function BookingPanel({ compact = false, mysqlMode = false, presetFilters, presetSlotId }: { compact?: boolean; mysqlMode?: boolean; presetFilters?: Partial<Filters>; presetSlotId?: string }) {
+  const defaultFilters = mysqlMode ? mysqlInitialFilters : initialFilters;
+  const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [slotsTruncated, setSlotsTruncated] = useState(false);
   const [visibleSlots, setVisibleSlots] = useState(slotPageSize);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [upcomingAppointments, setUpcomingAppointments] = useState<Booking[]>([]);
@@ -147,8 +159,8 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     void fetch("/api/patient", { cache: "no-store" }).then((response) => response.json()).then((data) => {
       if (data.signedIn && data.profile) {
         setPatientProfile(data.profile as PatientProfile);
-        const visits = (data.visits ?? []) as Array<Booking & { feePKR?: number }>;
-        setUpcomingAppointments(visits.filter((visit) => visit.status === "confirmed" && Date.parse(visit.startsAt) >= Date.now()).map((visit) => ({ ...visit, consultationFeePKR: visit.consultationFeePKR ?? visit.feePKR ?? 1500 })));
+        const visits = (data.visits ?? []) as Array<Booking & { feePKR?: number | string | null }>;
+        setUpcomingAppointments(visits.filter((visit) => visit.status === "confirmed" && Date.parse(visit.startsAt) >= Date.now()).map((visit) => ({ ...visit, consultationFeePKR: visit.consultationFeePKR ?? visit.feePKR ?? null })));
       } else {
         if (!readSession<string>("swcare-guest-patient")) writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`);
         const guestAppointments = readSession<Booking[]>(appointmentsKey) ?? [];
@@ -162,11 +174,11 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
 
     const savedSearch = readSession<Filters>(searchKey);
     if (presetFilters && Object.keys(presetFilters).length) {
-      const seeded = { ...initialFilters, ...presetFilters };
+      const seeded = { ...defaultFilters, ...(mysqlMode ? {} : presetFilters) };
       lastSearch.current = seeded;
       setFilters(seeded);
       writeSession(searchKey, seeded);
-      if (presetSlotId) {
+      if (!mysqlMode && presetSlotId) {
         void fetchSlots(seeded).catch(() => setNotice("That selected time is unavailable now. Search again for current options."));
       }
     } else if (savedSearch) {
@@ -186,16 +198,21 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
   }
 
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
-    const savedSearch = { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
+    const savedSearch = mysqlMode
+      ? { ...searchFilters, area: "lahore" }
+      : { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(savedSearch)) {
+      if (name === "area" && mysqlMode) continue;
       if (value.trim()) query.set(name, value.trim());
     }
+    if (mysqlMode) query.set("city", "Lahore");
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
-    const data = await readResponse<{ slots: Slot[] }>(response);
+    const data = await readResponse<{ slots: Slot[]; truncated?: boolean }>(response);
     setSlots(data.slots);
+    setSlotsTruncated(data.truncated === true);
     setVisibleSlots(slotPageSize);
-    if (presetSelectionPending.current && presetSlotId) {
+    if (!mysqlMode && presetSelectionPending.current && presetSlotId) {
       const chosen = data.slots.find((slot) => slot.slotId === presetSlotId);
       if (chosen) { setSelectedSlot(chosen); setReviewing(false); setAttendeeType("myself"); setAttendeeName(""); setGuest({ name: "", contact: "" }); }
       presetSelectionPending.current = false;
@@ -205,19 +222,46 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     return data.slots;
   }
 
+  async function searchManually(searchFilters: Filters) {
+    if (activeRequest.current) return;
+    activeRequest.current = true;
+    setBusy("search");
+    setNotice("");
+    setConflictEmpty(false);
+    setRefreshFailed(false);
+    try {
+      await fetchSlots(mysqlMode ? { ...searchFilters, area: "lahore" } : searchFilters);
+    } catch (error) {
+      setNotice(error instanceof ApiError ? error.message : "Search is temporarily unavailable. Try again.");
+    } finally {
+      activeRequest.current = false;
+      setBusy(null);
+    }
+  }
+
   function completeBooking(saved: Booking, slotId: string) {
+    const confirmed = saved.status === "confirmed";
+    const upcoming = confirmed && Date.parse(saved.startsAt) >= Date.now();
+    const statusLabel = saved.status.replace(/_/g, " ");
     setBooking(saved);
     setUpcomingAppointments((previous) => {
-      const next = [...previous.filter((item) => item.reference !== saved.reference && item.status === "confirmed" && Date.parse(item.startsAt) >= Date.now()), saved];
+      const next = [
+        ...previous.filter((item) => item.reference !== saved.reference && item.status === "confirmed" && Date.parse(item.startsAt) >= Date.now()),
+        ...(upcoming ? [saved] : [])
+      ];
       if (!patientProfile) writeSession(appointmentsKey, next);
       return next;
     });
     setAppointmentsListOpen(false);
     setReceiptBooking(saved);
+    setReceiptOpen(!upcoming);
     setSelectedSlot(null);
     setGuest({ name: "", contact: "" });
     setAttendeeName(""); setAttendeeType("myself"); setReviewing(false); setIntakeMessage(""); setIntakeResult(null);
-    setFilters(initialFilters); setSlots(null); setNotice("Your demo appointment is saved. Open Appointments to view the receipt.");
+    setFilters(defaultFilters); setSlots(null);
+    setNotice(confirmed
+      ? mysqlMode ? "Your appointment is saved. Open Appointments to view the receipt." : "Your demo appointment is saved. Open Appointments to view the receipt."
+      : `This saved booking is currently ${statusLabel}. Open Appointments to view the receipt.`);
     writeSession(confirmationKey, saved);
     setUnresolvedAttempt(null);
     writeSession(attemptKey, null);
@@ -225,7 +269,9 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     if (compact) {
       setChatDoctor(null);
       setHomeExpanded(false);
-      setHomeConfirmation("Your appointment is confirmed. Open Appointments to view the reference.");
+      setHomeConfirmation(confirmed
+        ? "Your appointment is confirmed. Open Appointments to view the reference."
+        : `This saved booking is ${statusLabel}. Open Appointments to view the reference.`);
     }
     requestAnimationFrame(() => receiptTrigger.current?.focus());
   }
@@ -264,6 +310,16 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
   async function runIntake(messageOverride?: string, areaPreference?: string) {
     const text = (messageOverride ?? (compact && areaPreference ? sentMessage : intakeMessage)).trim();
     if (!text || activeRequest.current) return;
+    if (mysqlMode) {
+      if (compact && !areaPreference) {
+        setSentMessage(text);
+        setIntakeMessage("");
+      }
+      setNotice("AI intake is not connected to MySQL search. Review the city-level filters below; the entered preferences were not interpreted.");
+      setHomeExpanded(true);
+      await searchManually(mysqlInitialFilters);
+      return;
+    }
     if (compact && !areaPreference) {
       setSentMessage(text);
       setIntakeMessage("");
@@ -342,23 +398,26 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     setConflictEmpty(false);
     setRefreshFailed(false);
 
-    let attempt = unresolvedAttempt && (unresolvedAttempt.slotId === slotId || isRetry)
+    const retryAttempt = unresolvedAttempt && (unresolvedAttempt.slotId === slotId || isRetry)
       ? unresolvedAttempt
-      : null;
-
-    if (!attempt) {
-      const selectedSlot = slots?.find((s) => s.slotId === slotId);
-      attempt = {
+      : undefined;
+    const selectedSlotForAttempt = slots?.find((s) => s.slotId === slotId);
+    const currentSearch = lastSearch.current ?? filters;
+    const attempt: BookingAttempt = retryAttempt ?? {
         slotId,
         patientId: patientProfile?.id ?? readSession<string>("swcare-guest-patient") ?? `guest-${crypto.randomUUID()}`,
         requestId: crypto.randomUUID(),
-        searchFilters: { ...(lastSearch.current ?? filters), area: canonicalAreaId((lastSearch.current ?? filters).area) ?? initialFilters.area },
-        area: canonicalAreaId((lastSearch.current ?? filters).area),
-        doctorName: selectedSlot?.doctorName,
-        startsAt: selectedSlot?.startsAt,
-        clinicName: selectedSlot?.clinicName,
-        specialty: selectedSlot?.specialty
+        searchFilters: {
+          ...currentSearch,
+          area: mysqlMode ? "lahore" : canonicalAreaId(currentSearch.area) ?? defaultFilters.area
+        },
+        area: mysqlMode ? "lahore" : canonicalAreaId(currentSearch.area),
+        doctorName: selectedSlotForAttempt?.doctorName,
+        startsAt: selectedSlotForAttempt?.startsAt,
+        clinicName: selectedSlotForAttempt?.clinicName,
+        specialty: selectedSlotForAttempt?.specialty ?? undefined
       };
+    if (!retryAttempt) {
       writeSession(attemptKey, attempt);
     }
 
@@ -370,8 +429,8 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           slotId: attempt.slotId,
           requestId: attempt.requestId,
           patientId: attempt.patientId,
-          ...(guestDetails ? { guest: guestDetails } : {}),
-          ...(attendee ? { attendee } : {}),
+          ...(!mysqlMode && guestDetails ? { guest: guestDetails } : {}),
+          ...(!mysqlMode && attendee ? { attendee } : {}),
           ...(isRetry ? { statusOnly: true } : {})
         })
       });
@@ -430,7 +489,9 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
         const originalSearch = attempt.searchFilters ?? lastSearch.current ?? filters;
         const searchToRecover = {
           ...originalSearch,
-          area: canonicalAreaId(originalSearch.area) ?? canonicalAreaId(attempt.area) ?? initialFilters.area
+          area: mysqlMode
+            ? "lahore"
+            : canonicalAreaId(originalSearch.area) ?? canonicalAreaId(attempt.area) ?? defaultFilters.area
         };
         try {
           const refreshedSlots = await fetchSlots(searchToRecover);
@@ -448,9 +509,12 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           }
           setFilters(searchToRecover);
           setSelectedSlot(retrySlot);
+          setReviewing(mysqlMode && Boolean(patientProfile));
           setGuest({ name: "", contact: "" });
-          setAttendeeName(""); setAttendeeType("myself"); setReviewing(false);
-          setNotice("This booking was not saved. Re-enter guest details to confirm it with the same request.");
+          setAttendeeName(""); setAttendeeType("myself");
+          setNotice(mysqlMode
+            ? "This booking was not saved. Confirm again to retry the same request safely."
+            : "This booking was not saved. Re-enter guest details to confirm it with the same request.");
         } catch {
           setRefreshFailed(true);
           setNotice("This booking was not saved, but SWCare could not recheck the appointment. Retry status or search again.");
@@ -463,7 +527,9 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           setUnresolvedAttempt(null);
           writeSession(attemptKey, null);
         }
-        setNotice("Please correct your guest name and phone number or email, then confirm again.");
+        setNotice(mysqlMode
+          ? "The booking request was invalid. Select an available slot and try again."
+          : "Please correct your guest name and phone number or email, then confirm again.");
       } else {
         setUnresolvedAttempt(attempt);
         writeSession(attemptKey, attempt);
@@ -483,9 +549,9 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
       return;
     }
     setSelectedSlot(slot);
-    setAttendeeChosen(false);
-    setGuest(patientProfile ? { name: patientProfile.name, contact: patientProfile.contact || patientProfile.email } : { name: "", contact: "" });
-    setAttendeeName(""); setAttendeeType("myself"); setReviewing(false);
+    setAttendeeChosen(mysqlMode && Boolean(patientProfile));
+    setGuest(patientProfile ? { name: patientProfile.name, contact: patientProfile.contact || patientProfile.email || "" } : { name: "", contact: "" });
+    setAttendeeName(""); setAttendeeType("myself"); setReviewing(mysqlMode && Boolean(patientProfile));
     setNotice("");
   }
 
@@ -495,7 +561,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     if (!patientProfile) return;
     const savedContact = patientProfile.contact?.trim() ?? "";
     const phone = savedContact.includes("@") ? "" : savedContact;
-    setGuest({ name: patientProfile.name, contact: type === "myself" ? phone : savedContact || patientProfile.email });
+    setGuest({ name: patientProfile.name, contact: type === "myself" ? phone : savedContact || patientProfile.email || "" });
     if (type === "myself" && phone) setReviewing(true);
   }
 
@@ -515,9 +581,15 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
 
   async function confirmReviewedBooking() {
     if (!selectedSlot) return;
-    await book(selectedSlot.slotId, false, { name: guest.name.trim(), contact: guest.contact.trim() }, {
-      type: attendeeType, fullName: attendeeType === "myself" ? guest.name.trim() : attendeeName.trim()
-    });
+    await book(
+      selectedSlot.slotId,
+      false,
+      mysqlMode ? undefined : { name: guest.name.trim(), contact: guest.contact.trim() },
+      mysqlMode ? undefined : {
+        type: attendeeType,
+        fullName: attendeeType === "myself" ? guest.name.trim() : attendeeName.trim()
+      }
+    );
   }
 
   function discardAttempt() {
@@ -567,12 +639,12 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
               <div className="appointment-drawer-content">
                 <span className="appointment-status">{receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</span>
                 <h3>{receiptBooking.doctorName}</h3>
-                <p>{receiptBooking.clinicName} · {receiptBooking.area}</p>
+                <p>{receiptBooking.clinicName} · {receiptBooking.area ?? "Location not recorded"}</p>
                 <p>{formatSlotTime(receiptBooking.startsAt)}</p>
-                <p>Patient · {receiptBooking.attendeeName || "Demo patient"}</p>
-                <p>Consultation fee · PKR {(receiptBooking.consultationFeePKR ?? 1500).toLocaleString()}</p>
+                <p>Patient · {receiptBooking.attendeeName || (mysqlMode ? patientProfile?.name : "Demo patient") || "Patient"}</p>
+                <p>Consultation fee · {formatConsultationFee(receiptBooking.consultationFeePKR)}</p>
                 <p>Reference · {receiptBooking.reference}</p>
-                <a className="drawer-directions" href={`https://maps.google.com/?q=${encodeURIComponent(`${receiptBooking.clinicName}, ${receiptBooking.area}, Lahore`)}`} target="_blank" rel="noreferrer">Get directions</a>
+                <a className="drawer-directions" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>
               </div>
             ) : upcomingAppointments.length ? (
               <div className="appointment-drawer-content">
@@ -583,16 +655,27 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           </aside>
         )}
         {homeConfirmation && <p className="home-confirmation" role="status">{homeConfirmation}</p>}
-        <form className="home-intake-form" onSubmit={(event) => { event.preventDefault(); setHomeExpanded(true); void runIntake(); }}>
-          <label className="sr-only" htmlFor="home-intake-prompt">Tell us what you want to find or book</label>
-          <input id="home-intake-prompt" value={intakeMessage} disabled={busy !== null} onChange={(event) => setIntakeMessage(event.target.value)} placeholder="Tell us what you want to find or book." />
-          <button type="submit" aria-label="Find care" disabled={busy !== null || !intakeMessage.trim()}>↑</button>
-        </form>
+        {mysqlMode ? (
+          <button
+            className="primary"
+            type="button"
+            disabled={busy !== null}
+            onClick={() => { setHomeExpanded(true); void searchManually(mysqlInitialFilters); }}
+          >
+            Browse open appointments in Lahore
+          </button>
+        ) : (
+          <form className="home-intake-form" onSubmit={(event) => { event.preventDefault(); setHomeExpanded(true); void runIntake(); }}>
+            <label className="sr-only" htmlFor="home-intake-prompt">Tell us what you want to find or book</label>
+            <input id="home-intake-prompt" value={intakeMessage} disabled={busy !== null} onChange={(event) => setIntakeMessage(event.target.value)} placeholder="Tell us what you want to find or book." />
+            <button type="submit" aria-label="Find care" disabled={busy !== null || !intakeMessage.trim()}>↑</button>
+          </form>
+        )}
       </section>
     );
   }
 
-  if (compact) {
+  if (compact && !mysqlMode) {
     const matchedDoctors = Array.from(new Map((slots ?? []).map((slot) => [`${slot.doctorName}|${slot.clinicName}`, slot])).values());
     const visibleSlots = (slots ?? []).filter((slot) => !chatDoctor || slot.doctorName === chatDoctor);
     const resetChat = () => {
@@ -627,7 +710,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           {!selectedSlot && !chatDoctor && matchedDoctors.length > 0 && <>
             <h2 className="chat-heading">Here are available options. Choose a doctor to see times.</h2>
             <p className="chat-subheading">Fictional demo results · Pakistan time</p>
-            <div className="chat-list">{matchedDoctors.map((doctor) => <button key={doctor.slotId} type="button" className="chat-list-item" onClick={() => setChatDoctor(doctor.doctorName)}><strong>{doctor.doctorName}</strong><span>{doctor.specialty} · {doctor.clinicName}</span><span>PKR {doctor.consultationFeePKR.toLocaleString()} · {doctor.area}{(() => { const distance = findDemoPractice(doctor.doctorName, doctor.clinicName)?.demoDistanceKm; return distance == null ? null : ` · ${distance.toFixed(1)} km from area center (demo)`; })()}</span></button>)}</div>
+            <div className="chat-list">{matchedDoctors.map((doctor) => <button key={doctor.slotId} type="button" className="chat-list-item" onClick={() => setChatDoctor(doctor.doctorName)}><strong>{doctor.doctorName}</strong><span>{doctor.specialty ?? "No specialty listed"} · {doctor.clinicName}</span><span>{formatConsultationFee(doctor.consultationFeePKR)} · {doctor.area ?? "Location not recorded"}{(() => { const distance = findDemoPractice(doctor.doctorName, doctor.clinicName)?.demoDistanceKm; return distance == null ? null : ` · ${distance.toFixed(1)} km from area center (demo)`; })()}</span></button>)}</div>
           </>}
           {!selectedSlot && chatDoctor && <>
             <p className="chat-message chat-message-inline">{chatDoctor}</p>
@@ -646,7 +729,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
               <button className="chat-primary" type="submit">Continue</button>
             </form>}
           </>}
-          {selectedSlot && reviewing && <section className="chat-review" aria-labelledby="review-title"><h2 id="review-title">Review appointment</h2><p><strong>{selectedSlot.doctorName}</strong><br />{selectedSlot.clinicName} · {selectedSlot.area}<br />{formatSlotTime(selectedSlot.startsAt)}<br />Consultation fee · PKR {selectedSlot.consultationFeePKR.toLocaleString()}</p><hr /><p>Patient · {attendeeType === "myself" ? guest.name : attendeeName}<br />Contact · {guest.contact}</p><div><button className="chat-primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button type="button" onClick={() => setReviewing(false)}>Edit</button><button type="button" onClick={() => { setSelectedSlot(null); setChatDoctor(chatDoctor); setReviewing(false); }}>Change time</button></div></section>}
+          {selectedSlot && reviewing && <section className="chat-review" aria-labelledby="review-title"><h2 id="review-title">Review appointment</h2><p><strong>{selectedSlot.doctorName}</strong><br />{selectedSlot.clinicName} · {selectedSlot.area ?? "Location not recorded"}<br />{formatSlotTime(selectedSlot.startsAt)}<br />Consultation fee · {formatConsultationFee(selectedSlot.consultationFeePKR)}</p><hr /><p>Patient · {attendeeType === "myself" ? guest.name : attendeeName}<br />Contact · {guest.contact}</p><div><button className="chat-primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button type="button" onClick={() => setReviewing(false)}>Edit</button><button type="button" onClick={() => { setSelectedSlot(null); setChatDoctor(chatDoctor); setReviewing(false); }}>Change time</button></div></section>}
         </div>
         <form className="home-intake-form chat-composer" onSubmit={(event) => { event.preventDefault(); sendChat(); }}>
           <label className="sr-only" htmlFor="chat-prompt">Tell us what you want to find or book</label>
@@ -662,7 +745,25 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
       {compact && <button className="booking-close" type="button" onClick={() => { setHomeExpanded(false); setAppointmentsListOpen(false); setReceiptOpen(false); }}>Close</button>}
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
-        <p className="flow-label">Describe when and where you need an appointment, or search with filters.</p>
+        <p className="flow-label">{mysqlMode ? "Search the fictional MySQL schedule by city, recorded specialty, doctor, date or time." : "Describe when and where you need an appointment, or search with filters."}</p>
+        {mysqlMode ? (
+          <div className="intake-section">
+            <div className="intake-header">
+              <strong>MySQL schedule search</strong>
+              <span className="ai-mode-badge">City-level · Lahore</span>
+            </div>
+            <p>Neighborhoods and slot-specific fees are not stored in the approved schema. Specialty filters match titles actually recorded for each doctor.</p>
+            <form className="directory-filters" onSubmit={(event) => { event.preventDefault(); void searchManually(filters); }}>
+              <span className="time-zone">City · Lahore</span>
+              <label>Doctor name<input maxLength={255} value={filters.doctorName} onChange={(event) => updateFilter("doctorName", event.target.value)} /></label>
+              <label>Recorded specialty<input maxLength={255} value={filters.specialty} onChange={(event) => updateFilter("specialty", event.target.value)} /></label>
+              <label>Date<input type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} /></label>
+              <label>Available after<input type="time" value={filters.after} onChange={(event) => updateFilter("after", event.target.value)} /></label>
+              <button className="primary" type="submit" disabled={busy !== null}>Search open slots</button>
+            </form>
+          </div>
+        ) : (
+        <>
         {/* Natural Language AI Intake Section */}
         <div className="intake-section">
           <div className="intake-header">
@@ -801,20 +902,21 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
             </div>
           )}
         </div>
-
+        </>
+        )}
       </section>
 
       <section className="panel results-panel" aria-labelledby="results-heading">
         <div className="results-header">
           <h2 id="results-heading">Available slots</h2>
-          <div className="result-actions"><span className="time-zone">Pakistan time</span>{upcomingAppointments.length > 0 && <button ref={receiptTrigger} type="button" className="appointments-button" aria-expanded={receiptOpen || appointmentsListOpen} onClick={openAppointments}>Appointments<span className="appointment-count">{upcomingAppointments.length}</span></button>}</div>
+          <div className="result-actions"><span className="time-zone">{mysqlMode ? "MySQL schedule · PKT" : "Pakistan time"}</span>{upcomingAppointments.length > 0 && <button ref={receiptTrigger} type="button" className="appointments-button" aria-expanded={receiptOpen || appointmentsListOpen} onClick={openAppointments}>Appointments<span className="appointment-count">{upcomingAppointments.length}</span></button>}</div>
         </div>
 
         {appointmentsListOpen && upcomingAppointments.length > 1 && <section className="appointments-list" aria-label="Upcoming appointments"><h3>Choose an appointment</h3>{upcomingAppointments.map((appointment) => <button key={appointment.reference} type="button" className="appointment-list-item" onClick={() => { setReceiptBooking(appointment); setAppointmentsListOpen(false); setReceiptOpen(true); requestAnimationFrame(() => confirmationHeading.current?.focus()); }}><strong>{appointment.doctorName}</strong><span>{appointment.clinicName} · {formatSlotTime(appointment.startsAt)}</span><span>Reference {appointment.reference}</span></button>)}</section>}
 
         {receiptBooking && receiptOpen && <section className="confirmation receipt-panel" role="dialog" aria-labelledby="receipt-title">
-          <div className="card-heading"><h3 id="receipt-title" ref={confirmationHeading} tabIndex={-1}>Demo appointment receipt</h3><button className="close-receipt" type="button" aria-label="Close appointment details" onClick={() => { setReceiptOpen(false); requestAnimationFrame(() => receiptTrigger.current?.focus()); }}>×</button></div>
-          <p><strong>{receiptBooking.doctorName}</strong> · {receiptBooking.clinicName}</p><p>{formatSlotTime(receiptBooking.startsAt)}</p><p>Status · {receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</p><p>Attendee · {receiptBooking.attendeeName || "Demo patient"}</p><p>Consultation fee · PKR {(receiptBooking.consultationFeePKR ?? 1500).toLocaleString()}</p><p className="reference">Booking reference <strong>{receiptBooking.reference}</strong></p><a className="directions-link" href={`https://maps.google.com/?q=${encodeURIComponent(`${receiptBooking.clinicName}, ${receiptBooking.area}, Lahore`)}`} target="_blank" rel="noreferrer">Get directions</a>
+          <div className="card-heading"><h3 id="receipt-title" ref={confirmationHeading} tabIndex={-1}>{mysqlMode ? "Appointment receipt" : "Demo appointment receipt"}</h3><button className="close-receipt" type="button" aria-label="Close appointment details" onClick={() => { setReceiptOpen(false); requestAnimationFrame(() => receiptTrigger.current?.focus()); }}>×</button></div>
+          <p><strong>{receiptBooking.doctorName}</strong> · {receiptBooking.clinicName}</p><p>{receiptBooking.area ?? "Location not recorded"}</p><p>{formatSlotTime(receiptBooking.startsAt)}</p><p>Status · {receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</p><p>Patient · {receiptBooking.attendeeName || (mysqlMode ? patientProfile?.name : "Demo patient") || "Patient"}</p><p>Consultation fee · {formatConsultationFee(receiptBooking.consultationFeePKR)}</p><p className="reference">Booking reference <strong>{receiptBooking.reference}</strong></p><a className="directions-link" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>
         </section>}
 
         {/* Unresolved booking attempt banner */}
@@ -853,7 +955,34 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
         )}
 
         {notice && <p role="alert" className="notice">{notice}</p>}
-        {selectedSlot && (
+        {selectedSlot && (mysqlMode ? (
+          <section className="guest-form" aria-labelledby="mysql-booking-review-heading">
+            <h3 id="mysql-booking-review-heading">Review appointment</h3>
+            <p><strong>{selectedSlot.doctorName}</strong> · {selectedSlot.clinicName}</p>
+            <p>{selectedSlot.area ?? "Location not recorded"} · {formatSlotTime(selectedSlot.startsAt)}</p>
+            <p>{selectedSlot.specialty ? `Listed specialties · ${selectedSlot.specialty}` : "No specialty listed"}</p>
+            <p>Consultation fee · {formatConsultationFee(selectedSlot.consultationFeePKR)}</p>
+            {profileLoading ? (
+              <p role="status">Checking your patient session…</p>
+            ) : patientProfile ? (
+              <>
+                <p>Patient · {patientProfile.name}<br />Booking is limited to this signed-in patient account.</p>
+                <div className="guest-actions">
+                  <button className="primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button>
+                  <button className="discard-action" type="button" disabled={busy !== null} onClick={() => setSelectedSlot(null)}>Change time</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p role="status">Sign in to reserve this slot and retrieve its saved receipt.</p>
+                <div className="guest-actions">
+                  <Link className="primary-link" href="/patient/profile">Sign in</Link>
+                  <button className="discard-action" type="button" onClick={() => setSelectedSlot(null)}>Change time</button>
+                </div>
+              </>
+            )}
+          </section>
+        ) : (
           <form className="guest-form" onSubmit={confirmGuest} aria-labelledby="guest-heading">
             <h3 id="guest-heading">{reviewing ? "Review appointment" : "Who is this for?"}</h3>
             <p><strong>{selectedSlot.doctorName}</strong> · {selectedSlot.clinicName} · {formatSlotTime(selectedSlot.startsAt)}</p>
@@ -864,9 +993,9 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
               <div className="field"><label htmlFor="guest-name">Your name (booker)</label><input id="guest-name" value={guest.name} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, name: event.target.value }))} /></div>
               <div className="field"><label htmlFor="guest-contact">Phone number or email</label><input id="guest-contact" value={guest.contact} required disabled={busy !== null} onChange={(event) => setGuest((value) => ({ ...value, contact: event.target.value }))} /></div>
               <div className="guest-actions"><button className="primary" type="submit" disabled={busy !== null}>Continue to review</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => setSelectedSlot(null)}>Change time</button></div>
-            </> : <><div className="review-summary"><p><strong>Attendee</strong> · {attendeeType === "myself" ? guest.name : attendeeName}</p><p><strong>Booking contact</strong> · {guest.name} · {guest.contact}</p><p><strong>Consultation fee</strong> · PKR {selectedSlot.consultationFeePKR.toLocaleString()}</p></div><div className="guest-actions"><button className="primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => setReviewing(false)}>Edit details</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => { setSelectedSlot(null); setReviewing(false); }}>Change time</button></div></>}
+            </> : <><div className="review-summary"><p><strong>Attendee</strong> · {attendeeType === "myself" ? guest.name : attendeeName}</p><p><strong>Booking contact</strong> · {guest.name} · {guest.contact}</p><p><strong>Consultation fee</strong> · {formatConsultationFee(selectedSlot.consultationFeePKR)}</p></div><div className="guest-actions"><button className="primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => setReviewing(false)}>Edit details</button><button className="discard-action" type="button" disabled={busy !== null} onClick={() => { setSelectedSlot(null); setReviewing(false); }}>Change time</button></div></>}
           </form>
-        )}
+        ))}
 
         {/* When refreshing fails, offer clear way to search again */}
         {refreshFailed && (
@@ -885,12 +1014,12 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
             </p>
           )}
           {busy === null && slots === null && !notice && (
-            <p className="empty-state">Choose an area and search to see open appointments.</p>
+            <p className="empty-state">{mysqlMode ? "Search the Lahore city schedule to see open appointments." : "Choose an area and search to see open appointments."}</p>
           )}
           {/* Clear empty state telling user to change filters when no slots remain */}
           {busy === null && (slots?.length === 0 || conflictEmpty) && (
             <p className="empty-state">
-              No open appointments match your search. Try changing the area, date, time or specialty.
+              {mysqlMode ? "No open appointments match your Lahore city search. Try changing the date, time, doctor or recorded specialty." : "No open appointments match your search. Try changing the area, date, time or specialty."}
             </p>
           )}
         </div>
@@ -899,36 +1028,39 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
           <>
             <details className="sample">
               <summary className="text-button">Doctor and clinic profiles</summary>
-              <p>Fictional profiles for the available appointments below.</p>
+              <p>{mysqlMode ? "Fictional providers and listed specialties from the MySQL demo database." : "Fictional profiles for the available appointments below."}</p>
               <h3>Doctors</h3>
               <ul>
                 {[...doctors].map(([key, doctor]) => (
-                  <li key={key}><strong>{doctor.doctorName}</strong> · {doctor.specialty} · {doctor.clinicName}</li>
+                  <li key={key}><strong>{doctor.doctorName}</strong> · {doctor.specialty ?? "No specialty listed"} · {doctor.clinicName}</li>
                 ))}
               </ul>
               <h3>Clinics</h3>
               <ul>
                 {[...clinics].map(([key, clinic]) => (
-                  <li key={key}><strong>{clinic.clinicName}</strong> · {clinic.area}, Lahore</li>
+                  <li key={key}><strong>{clinic.clinicName}</strong> · {mysqlMode ? clinic.area ?? "Location not recorded" : `${clinic.area}, Lahore`}</li>
                 ))}
               </ul>
             </details>
             {slots.length > slotPageSize && (
               <p role="status">Showing {Math.min(visibleSlots, slots.length)} of {slots.length} available slots.</p>
             )}
+            {slotsTruncated && <p role="status">Showing the first 100 matches. Refine the filters to narrow the results.</p>}
             <ul className="slot-list">
               {slots.slice(0, visibleSlots).map((slot) => {
                 const isUnresolvedSlot = unresolvedAttempt?.slotId === slot.slotId;
                 const isBlockedByOtherAttempt = unresolvedAttempt != null && !isUnresolvedSlot;
+                const listedSpecialties = slot.specialty ? `Listed specialties · ${slot.specialty}` : "No specialty listed";
 
                 return (
                   <li className={`slot ${isUnresolvedSlot ? "slot-unresolved" : ""}`} key={slot.slotId}>
                     <div>
                       <h3>{slot.doctorName}</h3>
-                      <p>{slot.specialty} · {slot.clinicName} · {slot.area}</p>
+                      <p>{listedSpecialties} · {slot.clinicName} · {slot.area ?? "Location not recorded"}</p>
                       <p className="slot-time">
                         <time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time>
                       </p>
+                      <p>Consultation fee · {formatConsultationFee(slot.consultationFeePKR)}</p>
                       {isUnresolvedSlot && (
                         <p className="slot-pending-label">Verification pending for this slot</p>
                       )}
@@ -936,7 +1068,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
                     <button
                       type="button"
                       className={`book-action ${isUnresolvedSlot ? "retry-slot-action" : ""}`}
-                      disabled={busy !== null}
+                      disabled={busy !== null || (mysqlMode && profileLoading)}
                       aria-label={
                         isUnresolvedSlot
                           ? `Retry unconfirmed booking with ${slot.doctorName}`
