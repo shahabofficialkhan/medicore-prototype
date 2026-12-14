@@ -13,6 +13,7 @@ function isProcedureRow(value: unknown): value is MysqlProcedureRow {
 }
 
 export function readProcedureResultSets(packet: unknown): MysqlProcedureRow[][] {
+  if (isResultSetHeader(packet)) return [];
   if (!Array.isArray(packet)) {
     throw new Error("MySQL returned an unexpected stored-procedure response.");
   }

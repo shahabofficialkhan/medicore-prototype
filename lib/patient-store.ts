@@ -6,8 +6,8 @@ import { promisify } from "node:util";
 import { BookingStore } from "./booking-store.ts";
 
 const deriveKey = promisify(scrypt);
-export type PatientActor = { id: string; name: string; email: string; contact: string; dateOfBirth: string | null; sex: string | null };
-export type PatientVisit = { slotId: string; doctorName: string; specialty: string; clinicName: string; area: string; startsAt: string; reference: string; attendeeName: string; feePKR: number; status: string };
+export type PatientActor = { id: string; name: string; email: string | null; contact: string | null; dateOfBirth: string | null; sex: string | null };
+export type PatientVisit = { slotId: string; doctorName: string; specialty: string | null; clinicName: string; area: string | null; startsAt: string; reference: string; attendeeName: string; feePKR: number | string | null; status: string };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export class PatientStore {

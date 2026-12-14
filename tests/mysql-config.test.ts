@@ -3,7 +3,7 @@ import test from "node:test";
 import { readMysqlRuntimeConfig, type RuntimeDatabaseRole } from "../lib/mysql-config.ts";
 import { readProcedureResultSets } from "../lib/mysql-results.ts";
 import { requireSqliteDriver } from "../lib/database-mode.ts";
-import { requireUtcMysqlDateTime } from "../lib/mysql-values.ts";
+import { formatUtcMysqlDateTimeIso, requireUtcMysqlDateTime } from "../lib/mysql-values.ts";
 import { GET as getPatient } from "../app/api/patient/route.ts";
 import { GET as getSlots } from "../app/api/slots/route.ts";
 
@@ -59,6 +59,7 @@ test("accepts only a private socket and a safe isolated schema name", () => {
 test("validates exact UTC DATETIME text without converting its microseconds", () => {
   const timestamp = "2026-12-14 08:10:11.123456";
   assert.equal(requireUtcMysqlDateTime(timestamp), timestamp);
+  assert.equal(formatUtcMysqlDateTimeIso(timestamp), "2026-12-14T08:10:11.123456Z");
   assert.equal(requireUtcMysqlDateTime("2026-12-14 08:10:11"), "2026-12-14 08:10:11");
 
   for (const invalid of [
@@ -83,7 +84,9 @@ test("refuses SQLite-backed application routes when MySQL is selected or no driv
         message: "This endpoint is not yet integrated with MySQL. SQLite fallback is disabled."
       }
     });
-    assert.equal((await getPatient(new Request("http://localhost/api/patient"))).status, 503);
+    const patientStatus = await getPatient(new Request("http://localhost/api/patient"));
+    assert.equal(patientStatus.status, 200);
+    assert.deepEqual(await patientStatus.json(), { signedIn: false, registrationAvailable: false });
     assert.equal((await getSlots(new Request("http://localhost/api/slots?area=johar-town"))).status, 503);
 
     delete process.env.SWCARE_DB_DRIVER;
@@ -92,6 +95,23 @@ test("refuses SQLite-backed application routes when MySQL is selected or no driv
     process.env.SWCARE_DB_DRIVER = "sqlite";
     assert.equal(requireSqliteDriver(), null);
     assert.equal(requireSqliteDriver({ SWCARE_DB_DRIVER: "sqlite", NODE_ENV: "production" })?.status, 503);
+  } finally {
+    if (previous === undefined) delete process.env.SWCARE_DB_DRIVER;
+    else process.env.SWCARE_DB_DRIVER = previous;
+  }
+});
+
+test("MySQL patient enrollment is explicitly unavailable rather than falling back to SQLite", async () => {
+  const previous = process.env.SWCARE_DB_DRIVER;
+  try {
+    process.env.SWCARE_DB_DRIVER = "mysql";
+    const response = await (await import("../app/api/patient/route.ts")).POST(new Request("http://localhost/api/patient", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "register", name: "Fictional Patient" })
+    }));
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, "PATIENT_ENROLLMENT_UNAVAILABLE");
   } finally {
     if (previous === undefined) delete process.env.SWCARE_DB_DRIVER;
     else process.env.SWCARE_DB_DRIVER = previous;
@@ -113,6 +133,11 @@ test("preserves every result set from a stored procedure and ignores only its fi
     [],
     { affectedRows: 0, fieldCount: 0, serverStatus: 2 }
   ]), [[]]);
+  assert.deepEqual(readProcedureResultSets({
+    affectedRows: 1,
+    fieldCount: 0,
+    serverStatus: 2
+  }), []);
 });
 
 test("rejects malformed or unexpected stored-procedure packets", () => {
