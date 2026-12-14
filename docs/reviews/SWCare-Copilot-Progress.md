@@ -7,7 +7,7 @@
 - **Previous checkpoint:** `34a5b4e` (patient authentication)
 - **PR:** [#22 — draft MySQL application integration](https://github.com/shahabofficialkhan/medicore-prototype/pull/22)
 - **Database tested:** fresh isolated MySQL 26.7.0 sandbox only. No existing service or database was changed.
-- **Checkpoint commit:** pending local commit of this verified batch.
+- **Implementation checkpoint commit:** `31ffd4d` (`feat: integrate MySQL patient booking flow`).
 
 ### Completed implementation
 

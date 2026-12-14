@@ -8,7 +8,7 @@ The authenticated patient vertical path now uses the restricted MySQL patient po
 
 Verification on a fresh isolated MySQL 26.7.0 sandbox: the route smoke passed city search, one-winner concurrent slot exclusion, same-reference concurrent replay, status-only receipt, cross-patient denial, session-bound ownership, fee/specialty fidelity, and booking persistence after logout/sign-in. `npm test` passed 43/43; TypeScript and production build passed. A production-mode browser check at 320, 390, 768, and 1440 px found no horizontal overflow or clipped controls. Its search request intentionally returned 503 because that visual-only server had no MySQL credentials; the separate restricted-MySQL route smoke passed. No public deployment, external MySQL, or production infrastructure is claimed. The prior unstaged `app/globals.css` edit remains preserved and excluded.
 
-MySQL patient enrollment is still disabled, and MySQL AI intake is not connected; the manual search path remains usable. Doctor, desk, hospital/admin workflows remain unintegrated. The verified work is in draft PR #22; the checkpoint commit will be recorded after local commit. No merge or deployment has occurred.
+MySQL patient enrollment is still disabled, and MySQL AI intake is not connected; the manual search path remains usable. Doctor, desk, hospital/admin workflows remain unintegrated. Implementation checkpoint `31ffd4d` is in draft PR #22. No merge or deployment has occurred.
 
 **Next action** — implement a reviewed, narrowly scoped provisioning path for fictional patient demo credentials before enabling the authenticated flow for demo users.
 
