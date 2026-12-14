@@ -31,7 +31,8 @@
 - `git diff --check` — passed.
 - `python3 database/mysql/qa/access.py <private QA sandbox> <private restore sandbox>` — passed on two isolated disposable MySQL instances. Confirmed 28 core procedures, nine application procedures, seven views, 26 triggers and the unchanged 43 logical relations; existing restricted-role checks, directory privacy/scope, actual Lahore/online data, empty unrecorded-city results, fictional patient provisioning and duplicate rollback all passed.
 - The same run passed the MySQL directory route smoke and authenticated patient route smoke: city-level search, simultaneous slot exclusion, same-reference replay, status-only receipt, cross-patient denial, session-bound owner identity, fee/specialty fidelity, and persistent history. Volume reconciliation, report checks and separate-server restore also passed.
-- No browser E2E, responsive/accessibility audit, staff-auth test, public deployment or external MySQL infrastructure was exercised. The tested schedule contains actual Lahore records; no additional-city data was fabricated. The online availability route was exercised, but the concurrent booking smoke covers in-person Lahore slots.
+- A local SQLite-mode browser layout smoke on `/patient`, `/doctors`, and `/hospitals` at 320, 390, 768 and 1440 px found no horizontal overflow. It validates only the local demo presentation, not MySQL-backed browser flows or accessibility.
+- No MySQL-backed browser E2E, full responsive/accessibility audit, staff-auth test, public deployment or external MySQL infrastructure was exercised. The tested schedule contains actual Lahore records; no additional-city data was fabricated. The online availability route was exercised, but the concurrent booking smoke covers in-person Lahore slots.
 
 ### Remaining work and blockers
 
