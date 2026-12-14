@@ -1,0 +1,38 @@
+.panel {
+  min-width: 0;
+  max-width: 100%;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-block: 1rem;
+  border: 1px solid #d4e2e0;
+  border-radius: 1rem;
+  background: #fff;
+  color: #172b2a;
+  overflow-wrap: anywhere;
+}
+.panel h2 { margin: 0 0 .4rem; font-size: 1.25rem; }
+.panel h3 { margin: 1.2rem 0 .4rem; font-size: 1rem; }
+.panel p { margin: .4rem 0 .8rem; line-height: 1.5; color: #4d6465; }
+.metrics, .beds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .65rem;
+  margin: .8rem 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.metric, .beds li {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  padding: .8rem;
+  border: 1px solid #d4e2e0;
+  border-radius: .65rem;
+}
+.metric dt { color: #4d6465; font-size: .85rem; }
+.metric dd { margin: 0; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ward { border-top: 1px solid #d4e2e0; margin-top: 1rem; }
+.beds .free { background: #edf9f3; border-color: #a3d5c2; color: #1b654c; }
+.beds .occupied { background: #fffaf0; border-color: #fed7aa; color: #7c2d12; }
+.beds span, .note { font-size: .85rem; }
+.status { padding: 1rem; border: 1px dashed #b7ceca; border-radius: .65rem; }
