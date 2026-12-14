@@ -1,5 +1,19 @@
 # Current state
 
+## Final local patient-demo checkpoint · 14 December 2026
+
+[Local MySQL demo runbook](reviews/SWCare-Local-Demo-Runbook.md) · [Final application handoff](reviews/SWCare-Final-Application-Handoff.md) · [Draft integration PR](https://github.com/shahabofficialkhan/medicore-prototype/pull/25)
+
+The separate `feature/swcare-submission-ready` integration branch is based on application head `1396809225b3dae8bdb77dbcbb2f106df5cf2fdd`. Runbook checkpoint `e0624b7cc9f40a81a9a1efd54536692a51a52618` documents a private local MySQL 26.7 demo at `http://127.0.0.1:3410/patient`. Patient sign-in/provisioning, actual doctor and hospital discovery/profile pages, open slots, saved booking, appointment history and same-reference recovery were manually verified in the browser against the isolated MySQL schema. A second request for the committed slot returned `409 SLOT_UNAVAILABLE`; the saved appointment was independently queried in MySQL.
+
+Verification on the integration worktree: 62/62 automated tests passed; TypeScript check and Next.js 16.4.6 production build passed. Full restricted MySQL QA, application route smokes and a separate-server restore passed. `verify.py` passed the frozen database mapping and business-rule checks, including 43 InnoDB business relations and all 31 checks. Browser evidence is manual local MySQL demonstration, not automated browser E2E. A screenshot was captured in the session but not committed.
+
+Private local configuration and fictional credentials are outside Git at `/tmp/swcare-demo-private/`; the sandbox socket is local-only and TCP networking is disabled. See the runbook for startup, Workbench socket access and private account use. The original `app/globals.css` worktree edit is preserved in the original application worktree, outside the integration branch.
+
+Codex PR #24 currently contributes only an early staff API contract document, not staff backend routines or routes. No Antigravity dashboard branch/PR was visible on the remote. Staff authentication, receptionist check-in, doctor completion, hospital reports through authenticated MySQL staff scope and staff dashboards remain disabled. No merge or deployment occurred.
+
+**Next action** — use the private local URL for owner testing. Continue staff workflows only after reviewing and completing their approved authentication, scope and procedure contracts.
+
 ## Latest · MySQL patient discovery and booking checkpoint
 
 [Progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22)
