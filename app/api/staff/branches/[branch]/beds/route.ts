@@ -4,16 +4,19 @@ import { mapStaffDbError, requireStaff, staffError } from "../../../../../../lib
 export const runtime = "nodejs";
 
 export async function GET(request: Request, context: { params: Promise<{ branch: string }> }) {
-  const auth = await requireStaff(request, "desk");
+  const auth = await requireStaff(request, ["desk", "admin"]);
   if (!auth.ok) return auth.response;
 
   const { branch } = await context.params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(branch)) {
     return staffError("INVALID_INPUT", 422, "Invalid branch code.");
   }
+  if (auth.actor.dbRole === "desk" && auth.actor.branchCode !== branch) {
+    return staffError("FORBIDDEN", 403, "Receptionist access is restricted to assigned branch.");
+  }
 
   try {
-    const sets = await callRuntimeProcedure("desk", "branch_beds", [auth.actor.personCode, branch]);
+    const sets = await callRuntimeProcedure(auth.actor.dbRole, "branch_beds", [auth.actor.personCode, branch]);
     const rows = (sets[0] ?? []) as Array<{
       WARD_CODE: string;
       WARD_TYPE: "GENERAL" | "ICU";

@@ -4,7 +4,7 @@ import { mapStaffDbError, requireStaff, staffError } from "../../../../lib/mysql
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const auth = await requireStaff(request, "desk");
+  const auth = await requireStaff(request, ["desk", "admin"]);
   if (!auth.ok) return auth.response;
 
   const body = await request.json().catch(() => null);
@@ -16,9 +16,12 @@ export async function POST(request: Request) {
       "stayReference, patientCode, branchCode, movementCode, wardCode, bedNumber, doctorCode, and time are required."
     );
   }
+  if (auth.actor.dbRole === "desk" && auth.actor.branchCode !== body.branchCode) {
+    return staffError("FORBIDDEN", 403, "Receptionist admission is restricted to assigned branch.");
+  }
 
   try {
-    await callRuntimeProcedure("desk", "admit_patient", [
+    await callRuntimeProcedure(auth.actor.dbRole, "admit_patient", [
       auth.actor.personCode,
       body.stayReference,
       body.patientCode,

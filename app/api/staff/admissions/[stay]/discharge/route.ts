@@ -4,7 +4,7 @@ import { mapStaffDbError, requireStaff, staffError } from "../../../../../../lib
 export const runtime = "nodejs";
 
 export async function POST(request: Request, context: { params: Promise<{ stay: string }> }) {
-  const auth = await requireStaff(request, "desk");
+  const auth = await requireStaff(request, ["desk", "admin"]);
   if (!auth.ok) return auth.response;
 
   const { stay } = await context.params;
@@ -24,7 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ stay: 
   }
 
   try {
-    await callRuntimeProcedure("desk", "discharge_patient", [
+    await callRuntimeProcedure(auth.actor.dbRole, "discharge_patient", [
       auth.actor.personCode,
       stay,
       body.doctorCode,

@@ -59,13 +59,13 @@ export async function staffSession(token: string | null): Promise<StaffActor | n
 
 export async function loginStaff(login: string, password: string) {
   if (!login || login.length > 320 || login.trim() !== login || !password || password.length > 128) return null;
-  for (const dbRole of ["doctor", "desk", "admin"] as const) {
-    const row = (await callRuntimeProcedure(dbRole, "app_staff_lookup_login", [login]))[0]?.[0];
-    if (!row || !(await verifyPasswordProof(password, row.CREDENTIAL_PROOF))) continue;
-    if ((row.kind === "doctor" && dbRole !== "doctor") || (row.kind === "staff" && dbRole === "doctor")) continue;
+  const row = (await callRuntimeProcedure("staff_auth", "app_staff_lookup_login", [login]))[0]?.[0];
+  if (!row || !(await verifyPasswordProof(password, row.CREDENTIAL_PROOF))) return null;
+  const candidateRoles: StaffDbRole[] = row.kind === "doctor" ? ["doctor"] : ["desk", "admin"];
+  for (const dbRole of candidateRoles) {
     const token = randomBytes(32).toString("hex");
     try {
-      await callRuntimeProcedure(dbRole, "app_staff_open_session", [row.ACCOUNT_CODE as string, digest(token), dbRole]);
+      await callRuntimeProcedure("staff_auth", "app_staff_open_session", [row.ACCOUNT_CODE as string, digest(token), dbRole]);
     } catch {
       continue;
     }

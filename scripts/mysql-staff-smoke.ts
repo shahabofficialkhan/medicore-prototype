@@ -57,7 +57,8 @@ async function main() {
   const passwords = {
     doctor: randomBytes(18).toString("base64url"),
     desk: randomBytes(18).toString("base64url"),
-    admin: randomBytes(18).toString("base64url")
+    admin: randomBytes(18).toString("base64url"),
+    staff_auth: randomBytes(18).toString("base64url")
   };
   const demoPasses = {
     doctor: `Dr-${randomBytes(10).toString("base64url")}`,
@@ -85,23 +86,25 @@ async function main() {
 
     const staffGrants = [
       "publish_session", "block_doctor", "start_visit", "complete_visit", "issue_rx", "amend_visit", "doctor_summary",
-      "app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
+      "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
     ];
     const deskGrants = [
       "branch_stays", "branch_beds", "check_in", "admit_patient", "transfer_patient", "discharge_patient",
-      "app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
+      "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
     ];
     const adminGrants = [
-      "hospital_overview",
-      "app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
+      "hospital_overview", "branch_stays", "branch_beds", "admit_patient", "transfer_patient", "discharge_patient",
+      "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue"
     ];
-    const roleGrants: Record<"doctor" | "desk" | "admin", string[]> = {
+    const staffAuthGrants = ["app_staff_lookup_login", "app_staff_open_session"];
+    const roleGrants: Record<"doctor" | "desk" | "admin" | "staff_auth", string[]> = {
       doctor: staffGrants,
       desk: deskGrants,
-      admin: adminGrants
+      admin: adminGrants,
+      staff_auth: staffAuthGrants
     };
 
-    for (const role of ["doctor", "desk", "admin"] as const) {
+    for (const role of ["doctor", "desk", "admin", "staff_auth"] as const) {
       const user = `${prefix}_u_${role}`;
       const roleName = `${prefix}_${role}`;
       await adminConn.query(`CREATE ROLE ?`, [roleName]);
@@ -137,16 +140,39 @@ async function main() {
         SWCARE_MYSQL_DESK_USER: `${prefix}_u_desk`,
         SWCARE_MYSQL_DESK_PASSWORD: passwords.desk,
         SWCARE_MYSQL_ADMIN_USER: `${prefix}_u_admin`,
-        SWCARE_MYSQL_ADMIN_PASSWORD: passwords.admin
+        SWCARE_MYSQL_ADMIN_PASSWORD: passwords.admin,
+        SWCARE_MYSQL_STAFF_AUTH_USER: `${prefix}_u_staff_auth`,
+        SWCARE_MYSQL_STAFF_AUTH_PASSWORD: passwords.staff_auth
       }
     });
 
     await waitForServer(port);
     const base = `http://127.0.0.1:${port}`;
 
-    // 1. Unauthenticated -> 401
+    // Negative DB privilege check: runtime doctor/desk/admin cannot call app_staff_lookup_login or app_staff_open_session
+    const docDbConn = await mysql.createConnection({
+      socketPath,
+      database: schema,
+      user: `${prefix}_u_doctor`,
+      password: passwords.doctor,
+      timezone: "+00:00"
+    });
+    try {
+      await assert.rejects(() => docDbConn.query("CALL app_staff_lookup_login('admin.demo')"));
+      await assert.rejects(() => docDbConn.query("CALL app_staff_open_session('AC5', UNHEX(REPEAT('00', 32)), 'admin')"));
+    } finally {
+      await docDbConn.end();
+    }
+
+    // 1. Unauthenticated -> 401 & invalid login -> 401
     const unauth = await fetch(`${base}/api/staff/session`);
     assert.equal(unauth.status, 401);
+    const badLogin = await fetch(`${base}/api/staff/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ login: "desk.demo", password: "wrong-password" })
+    });
+    assert.equal(badLogin.status, 401);
 
     // 2. Receptionist login -> OPD check-in + IPD beds, stays, admit, transfer, discharge
     const deskLogin = await fetch(`${base}/api/staff/login`, {
@@ -170,6 +196,16 @@ async function main() {
       body: "{}"
     });
     assert.equal(checkIn.status, 200);
+
+    // Duplicate check-in -> 409, cross-branch -> 403
+    const dupCheckIn = await fetch(`${base}/api/staff/appointments/BK3/check-in`, {
+      method: "POST",
+      headers: { Cookie: deskCookie, "Content-Type": "application/json" },
+      body: "{}"
+    });
+    assert.equal(dupCheckIn.status, 409);
+    const crossBranch = await fetch(`${base}/api/staff/branches/B02/beds`, { headers: { Cookie: deskCookie } });
+    assert.equal(crossBranch.status, 403);
 
     const beds = await fetch(`${base}/api/staff/branches/B01/beds`, { headers: { Cookie: deskCookie } });
     assert.equal(beds.status, 200);
@@ -260,6 +296,10 @@ async function main() {
     assert.equal(overview.status, 200);
     const overviewJson = await overview.json();
     assert.ok("branches" in overviewJson && "completedVisits" in overviewJson === false);
+
+    // Admin IPD access on own hospital branch B01 -> 200
+    const adminBeds = await fetch(`${base}/api/staff/branches/B01/beds`, { headers: { Cookie: adminCookie } });
+    assert.equal(adminBeds.status, 200);
 
     // 5. Logout -> 401
     const logout = await fetch(`${base}/api/staff/logout`, {

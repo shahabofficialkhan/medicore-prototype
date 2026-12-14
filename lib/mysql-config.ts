@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 
 export const runtimeDatabaseRoles = ["patient", "doctor", "desk", "admin"] as const;
-export const mysqlPoolRoles = [...runtimeDatabaseRoles, "patient_provisioner"] as const;
+export const mysqlPoolRoles = [...runtimeDatabaseRoles, "staff_auth", "patient_provisioner"] as const;
 
 export type RuntimeDatabaseRole = (typeof mysqlPoolRoles)[number];
 
