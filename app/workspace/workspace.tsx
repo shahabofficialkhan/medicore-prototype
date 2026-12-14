@@ -2,120 +2,1073 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import type { BedCapacity, HospitalOverview } from "../../lib/hospital-reporting.ts";
+import {
+  formatUtcToKarachi,
+  isAdminRole,
+  isDoctorRole,
+  isReceptionRole,
+  mapBedsResponse,
+  mapOverviewResponse,
+  staffApi,
+  StaffApiError,
+  type StaffAppointment,
+  type StaffSession,
+  type StaffStayMovement,
+  todayKarachiDate
+} from "../../lib/staff-client.ts";
+import { BranchBedsPanel, HospitalOverviewPanel, type ReportState } from "./hospital-reporting/panels.tsx";
+import styles from "./workspace.module.css";
 
-type Role = "doctor" | "hospital_admin" | "reception" | "finance";
-type Visit = { slotId: string; doctorName: string; specialty: string; clinicName: string; area: string; startsAt: string; reference: string; attendeeName: string; consultationFeePKR: number; status: string; source: string; activity: string };
-type Affiliation = { doctorName: string; status: string };
-type Staff = { name: string; role: string; shift: string; status: string };
-type LedgerRow = { description: string; amountPKR: number; status: string; createdAt: string };
-type WalkIn = { id: string; patientLabel: string; department: string; doctorName: string; status: string; createdAt: string };
-type Data = { visits?: Visit[]; upcoming?: Visit[]; completed?: Visit[]; affiliations?: Affiliation[]; staff?: Staff[]; ledger?: LedgerRow[]; byDoctor?: Array<{ doctorName: string; specialty: string; completedVisits: number }>; completedVisits?: number; bookedVisits?: number; pendingApprovals?: number; campus?: string; open?: Array<{ slotId: string; startsAt: string; clinicName: string }>; walkIns?: WalkIn[] };
-type Actor = { role: Role; actorId: string };
-const roles: { id: Role; label: string }[] = [{ id: "doctor", label: "Independent Doctor" }, { id: "hospital_admin", label: "Hospital administrator" }, { id: "reception", label: "Reception" }, { id: "finance", label: "Finance" }];
-const doctorSections = ["today", "calendar", "appointments", "availability", "transactions"];
-const hospitalSections = ["today", "doctors", "opd", "staff", "finance", "reports", "assistant"];
-const labels: Record<string, string> = { today: "Today", calendar: "Calendar", appointments: "Appointments", availability: "Availability", transactions: "Transactions", doctors: "Doctors", opd: "Outpatient desk", staff: "Staff", finance: "Finance", reports: "Reports", assistant: "Assistant" };
-const dateText = (value: string) => new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(value));
-const localDateOffset = (offset: number) => { const date = new Date(); date.setDate(date.getDate() + offset); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; };
+type DoctorTab = "appointments" | "queue" | "consultation";
+type HospitalTab = "overview" | "opd" | "ipd";
+
+function newCode(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
 
 export function Workspace({ kind }: { kind: "doctor" | "hospital" }) {
-  const [actor, setActor] = useState<Actor | null>(null);
-  const [section, setSection] = useState("today");
-  const [data, setData] = useState<Data>({});
-  const [busy, setBusy] = useState(false);
+  const [session, setSession] = useState<StaffSession | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [loginInput, setLoginInput] = useState("");
+  const [passwordInput, setPasswordInput] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [doctorTab, setDoctorTab] = useState<DoctorTab>("appointments");
+  const [hospitalTab, setHospitalTab] = useState<HospitalTab>("overview");
+
+  const [selectedDate, setSelectedDate] = useState<string>(todayKarachiDate);
+  const [branchInput, setBranchInput] = useState<string>("");
+
+  const [appointments, setAppointments] = useState<StaffAppointment[]>([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [roleChoice, setRoleChoice] = useState<Role>(kind === "doctor" ? "doctor" : "hospital_admin");
-  const [availability, setAvailability] = useState({ date: "", start: "16:00", end: "18:00", duration: 30 });
-  const [assistantText, setAssistantText] = useState("");
-  const [financeTab, setFinanceTab] = useState("patient_billing");
-  const [queueFilter, setQueueFilter] = useState({ doctor: "", status: "all", date: "" });
-  const [walkin, setWalkin] = useState({ patientLabel: "", department: "General Medicine", doctorName: "Dr. Saad Example" });
 
-  const load = useCallback(async (nextSection = section) => {
-    setBusy(true); setError("");
-    try {
-      const response = await fetch(`/api/workspace?section=${encodeURIComponent(nextSection)}`, { cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || "Workspace unavailable.");
-      setActor(result.actor); setData(result.data); setNotice("");
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Workspace unavailable."); }
-    finally { setBusy(false); }
-  }, [section]);
-  useEffect(() => { void load(section); }, []); // initial session lookup
+  // Doctor consultation state
+  const [activeRef, setActiveRef] = useState<string>("");
+  const [complaint, setComplaint] = useState<string>("");
+  const [activeVisitCode, setActiveVisitCode] = useState<string>("");
+  const [plan, setPlan] = useState<string>("");
 
-  async function login(role: Role) {
-    setBusy(true); setError("");
+  // Hospital overview & IPD state
+  const [overviewState, setOverviewState] = useState<ReportState<HospitalOverview>>({ status: "loading" });
+  const [bedsState, setBedsState] = useState<ReportState<BedCapacity>>({ status: "loading" });
+  const [stays, setStays] = useState<StaffStayMovement[]>([]);
+  const [stayPatientFilter, setStayPatientFilter] = useState("");
+  const [ipdStatusNotice, setIpdStatusNotice] = useState("");
+
+  // P1 IPD forms
+  const [admitForm, setAdmitForm] = useState({
+    stayReference: "",
+    patientCode: "",
+    wardCode: "",
+    bedNumber: "",
+    doctorCode: "",
+    time: ""
+  });
+  const [transferForm, setTransferForm] = useState({
+    stayReference: "",
+    wardCode: "",
+    bedNumber: "",
+    doctorCode: "",
+    time: ""
+  });
+  const [dischargeForm, setDischargeForm] = useState({
+    stayReference: "",
+    doctorCode: "",
+    time: ""
+  });
+
+  const activeBranch = useMemo(() => {
+    if (session?.branchCode) return session.branchCode;
+    return branchInput.trim();
+  }, [session?.branchCode, branchInput]);
+
+  const roleMatchesWorkspace = useMemo(() => {
+    if (!session) return false;
+    if (kind === "doctor") return isDoctorRole(session.role);
+    return isAdminRole(session.role) || isReceptionRole(session.role);
+  }, [kind, session]);
+
+  const loadAppointments = useCallback(
+    async (currentSession: StaffSession, date: string, branch: string) => {
+      setAppointmentsLoading(true);
+      try {
+        const res = await staffApi.getAppointments({
+          date,
+          branch: isDoctorRole(currentSession.role) ? undefined : branch || undefined
+        });
+        setAppointments(res.appointments ?? []);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Unable to load appointments.");
+        setAppointments([]);
+      } finally {
+        setAppointmentsLoading(false);
+      }
+    },
+    []
+  );
+
+  const loadHospitalOverview = useCallback(async (date: string) => {
+    setOverviewState({ status: "loading" });
     try {
-      const response = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "demo_login", role }) });
-      if (!response.ok) throw new Error("Could not open this demo workspace.");
-      setRoleChoice(role); setSection("today");
-      const read = await fetch("/api/workspace?section=today", { cache: "no-store" }); const result = await read.json();
-      if (!read.ok) throw new Error(result.error?.message || "Workspace unavailable.");
-      setActor(result.actor); setData(result.data);
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Workspace unavailable."); }
-    finally { setBusy(false); }
-  }
-  async function mutate(body: Record<string, unknown>) {
-    setBusy(true); setNotice(""); setError("");
+      const raw = await staffApi.getHospitalOverview(date);
+      setOverviewState({
+        status: "ready",
+        scopeKey: date,
+        data: mapOverviewResponse(raw)
+      });
+    } catch {
+      setOverviewState({ status: "unavailable" });
+    }
+  }, []);
+
+  const loadIpdBranchData = useCallback(async (branch: string, patientFilter: string) => {
+    if (!branch) {
+      setBedsState({ status: "unavailable" });
+      setStays([]);
+      setIpdStatusNotice("Enter or select an assigned branch code to load ward beds and stays.");
+      return;
+    }
+    setBedsState({ status: "loading" });
+    setIpdStatusNotice("");
     try {
-      const response = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || "Action could not be saved.");
-      setNotice("Saved to the shared fictional SWCare database."); await load(section);
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Action could not be saved."); }
-    finally { setBusy(false); }
-  }
-  async function signOut() {
-    await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
-    setActor(null); setData({}); setNotice("Demo workspace signed out.");
-  }
-  const availableSections = kind === "doctor" ? doctorSections : actor?.role === "reception" ? ["today", "opd"] : actor?.role === "finance" ? ["today", "finance", "reports"] : hospitalSections;
-  const visits = data.visits ?? [];
-  const filteredVisits = useMemo(() => visits.filter((visit) => (!queueFilter.doctor || visit.doctorName.toLowerCase().includes(queueFilter.doctor.toLowerCase())) && (queueFilter.status === "all" || visit.status === queueFilter.status) && (!queueFilter.date || visit.startsAt.startsWith(queueFilter.date))), [visits, queueFilter]);
-  function chooseSection(value: string) { setSection(value); void load(value); }
-  function parseAssistant(event: FormEvent) {
+      const bedsRes = await staffApi.getBranchBeds(branch);
+      setBedsState({
+        status: "ready",
+        scopeKey: branch,
+        data: mapBedsResponse(bedsRes.beds ?? [])
+      });
+    } catch (caught) {
+      setBedsState({ status: "unavailable" });
+      setIpdStatusNotice(
+        caught instanceof StaffApiError && (caught.status === 404 || caught.status === 403)
+          ? caught.message
+          : "Ward and bed availability endpoint is currently unavailable."
+      );
+    }
+
+    try {
+      const staysRes = await staffApi.getBranchStays(branch, patientFilter.trim() || undefined);
+      setStays(staysRes.movements ?? []);
+    } catch {
+      setStays([]);
+    }
+  }, []);
+
+  const refreshWorkspace = useCallback(
+    async (currentSession: StaffSession) => {
+      setError("");
+      if (kind === "doctor" && isDoctorRole(currentSession.role)) {
+        await loadAppointments(currentSession, selectedDate, "");
+        return;
+      }
+      if (kind === "hospital") {
+        const branch = currentSession.branchCode || branchInput.trim();
+        if (isAdminRole(currentSession.role)) {
+          await Promise.all([
+            loadHospitalOverview(selectedDate),
+            loadAppointments(currentSession, selectedDate, branch)
+          ]);
+        } else if (isReceptionRole(currentSession.role)) {
+          await loadAppointments(currentSession, selectedDate, branch);
+        }
+        if (hospitalTab === "ipd") {
+          await loadIpdBranchData(branch, stayPatientFilter);
+        }
+      }
+    },
+    [
+      branchInput,
+      hospitalTab,
+      kind,
+      loadAppointments,
+      loadHospitalOverview,
+      loadIpdBranchData,
+      selectedDate,
+      stayPatientFilter
+    ]
+  );
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const current = await staffApi.getSession();
+        if (!active) return;
+        setSession(current);
+        if (current.branchCode) setBranchInput(current.branchCode);
+        if (isReceptionRole(current.role)) setHospitalTab("opd");
+        else if (isAdminRole(current.role)) setHospitalTab("overview");
+      } catch {
+        if (active) setSession(null);
+      } finally {
+        if (active) setSessionLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (session && roleMatchesWorkspace) {
+      void refreshWorkspace(session);
+    }
+  }, [session, roleMatchesWorkspace, selectedDate, hospitalTab, refreshWorkspace]);
+
+  async function handleLogin(event: FormEvent) {
     event.preventDefault();
-    const range = assistantText.match(/from\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+to\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
-    const duration = assistantText.match(/(15|20|30|45|60)[ -]?minute/i);
-    if (!range || !/tomorrow/i.test(assistantText) || !/example clinic/i.test(assistantText)) { setError("Try: Add 30-minute slots tomorrow from 4 to 6 PM at Example Clinic."); return; }
-    const to24 = (hour: string, minute: string | undefined, suffix: string | undefined) => { let h = Number(hour); if (suffix?.toLowerCase() === "pm" && h < 12) h += 12; if (suffix?.toLowerCase() === "am" && h === 12) h = 0; return `${String(h).padStart(2,"0")}:${minute ?? "00"}`; };
-    setAvailability({ date: localDateOffset(1), start: to24(range[1], range[2], range[3]), end: to24(range[4], range[5], range[6]), duration: Number(duration?.[1] ?? 30) });
-    setNotice("Preview ready for Example Clinic. Review date, times, and duration before publishing."); setError("");
+    setAuthBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const nextSession = await staffApi.login(loginInput, passwordInput);
+      setSession(nextSession);
+      setPasswordInput("");
+      if (nextSession.branchCode) setBranchInput(nextSession.branchCode);
+      if (isReceptionRole(nextSession.role)) setHospitalTab("opd");
+      else if (isAdminRole(nextSession.role)) setHospitalTab("overview");
+      setNotice("Signed in.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Sign-in failed.");
+    } finally {
+      setAuthBusy(false);
+    }
   }
-  const roleLabel = roles.find((item) => item.id === actor?.role)?.label ?? "Demo workspace";
 
-  return <main className="workspace-shell"><header className="workspace-topbar">
-    <div className="workspace-brand-actions">
-      <Link className="brand" href="/"><span className="brand-mark">+</span> SWCare</Link>
-      <Link className="header-back" href="/doctor-entry">← Back</Link>
-    </div>
-    <span className="campus-chip">{kind === "doctor" ? "Independent practice" : "Demo Community Hospital · Main campus"}</span>
-    <div className="workspace-top-actions"><Link href="/patient">Patient view</Link>{actor && <><span>{roleLabel} · Demo</span><button className="quiet-button" type="button" onClick={() => void signOut()}>Sign out</button></>}</div>
-  </header>
-    {!actor ? <section className="workspace-login"><p className="eyebrow">Simulated access</p><h1>{kind === "doctor" ? "Independent Doctor" : "Hospital workspace"}</h1><p>Choose a fictional role to explore the authorized workspace. This local role selector is demo access, not real identity verification.</p>{kind === "doctor" ? <button className="primary" disabled={busy} onClick={() => void login("doctor")}>Open doctor demo</button> : <><label htmlFor="demo-role">Workspace role</label><select id="demo-role" value={roleChoice} onChange={(event) => setRoleChoice(event.target.value as Role)}>{roles.filter((item) => item.id !== "doctor").map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select><button className="primary" disabled={busy} onClick={() => void login(roleChoice)}>Open {roles.find((item) => item.id === roleChoice)?.label} demo</button></>}</section> : <div className="workspace-layout"><aside className="workspace-sidebar"><p className="eyebrow">{kind === "doctor" ? "Practice" : "Campus"}</p><h2>{kind === "doctor" ? "Dr. Amina Example" : "Main campus"}</h2><nav aria-label="Workspace sections">{availableSections.map((name) => <button key={name} type="button" className={section === name ? "workspace-nav-active" : "workspace-nav"} onClick={() => chooseSection(name)}>{labels[name]}</button>)}</nav><p className="workspace-demo-note">Fictional operational data</p></aside><section className="workspace-content"><div className="workspace-heading"><div><p className="eyebrow">{kind === "doctor" ? "Independent doctor" : "Hospital workspace"}</p><h1>{labels[section]}</h1></div>{kind === "hospital" && <label className="campus-select">Campus<select defaultValue="main-campus"><option value="main-campus">Main campus · Lahore</option></select></label>}</div>{error && <p className="error-message" role="alert">{error}</p>}{notice && <p className="success-message" role="status">{notice}</p>}{busy && <p className="muted">Updating shared demo data…</p>}
+  async function handleLogout() {
+    setAuthBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await staffApi.logout();
+    } finally {
+      setSession(null);
+      setAppointments([]);
+      setActiveRef("");
+      setActiveVisitCode("");
+      setComplaint("");
+      setPlan("");
+      setAuthBusy(false);
+    }
+  }
 
-      {(section === "today") && <><div className="metric-grid"><article><strong>{data.upcoming?.length ?? 0}</strong><span>Upcoming visits</span></article><article><strong>{data.completed?.length ?? data.completedVisits ?? 0}</strong><span>Completed visits</span></article><article><strong>{data.pendingApprovals ?? 0}</strong><span>Needs attention</span></article></div><section className="workspace-card"><div className="card-heading"><h2>Today and next up</h2><button className="secondary-button" onClick={() => chooseSection(kind === "doctor" ? "appointments" : "opd")}>Open {kind === "doctor" ? "appointments" : "OPD desk"}</button></div><VisitList visits={(data.upcoming ?? []).slice(0, 8)} actor={actor} onAction={(slotId, action) => void mutate({ slotId, action })}/></section>{kind === "hospital" && <section className="workspace-card"><h2>Outpatient by department</h2><p>Current campus scope · {data.bookedVisits ?? 0} booked · {data.completedVisits ?? 0} completed</p></section>}</>}
+  async function handleCheckIn(reference: string) {
+    if (!session) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await staffApi.checkIn(reference);
+      setNotice(`Checked in ${res.reference}.`);
+      await loadAppointments(session, selectedDate, activeBranch);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Check-in failed.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {(section === "appointments" || section === "calendar" || section === "opd") && <section className="workspace-card"><div className="card-heading"><h2>{section === "opd" ? "Campus outpatient queue" : "Appointments from the shared booking database"}</h2>{section === "opd" && <button className="secondary-button" onClick={() => document.getElementById("walkin-name")?.focus()}>Add walk-in</button>}</div><div className="filter-row"><label>Doctor<input value={queueFilter.doctor} onChange={(event) => setQueueFilter((f) => ({ ...f, doctor: event.target.value }))} placeholder="Filter doctor" /></label><label>Status<select value={queueFilter.status} onChange={(event) => setQueueFilter((f) => ({ ...f, status: event.target.value }))}><option value="all">All statuses</option>{["confirmed","checked_in","completed","cancelled","no_show"].map((s) => <option key={s} value={s}>{s.replace("_"," ")}</option>)}</select></label><label>Date<input type="date" value={queueFilter.date} onChange={(event) => setQueueFilter((f) => ({ ...f, date: event.target.value }))} /></label></div><VisitList visits={filteredVisits} actor={actor} onAction={(slotId, action) => void mutate({ slotId, action })}/>{section === "opd" && <><h3>Walk-ins</h3><form className="inline-form" onSubmit={(event) => { event.preventDefault(); void mutate({ action: "add_walkin", ...walkin }); }}><label>Patient label<input id="walkin-name" required value={walkin.patientLabel} onChange={(e) => setWalkin({ ...walkin, patientLabel: e.target.value })} placeholder="Fictional walk-in" /></label><label>Department<input required value={walkin.department} onChange={(e) => setWalkin({ ...walkin, department: e.target.value })} /></label><label>Doctor<input required value={walkin.doctorName} onChange={(e) => setWalkin({ ...walkin, doctorName: e.target.value })} /></label><button className="primary">Add walk-in</button></form><WalkInList items={data.walkIns ?? []} onComplete={(id) => void mutate({ action: "complete_walkin", id })}/></>}</section>}
+  async function handleStartConsultation(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !activeRef) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const visitCode = newCode("VIS");
+      const res = await staffApi.startConsultation({
+        visitCode,
+        reference: activeRef,
+        complaint: complaint.trim()
+      });
+      setActiveVisitCode(res.visitCode);
+      setNotice(`Consultation ${res.visitCode} started for ${res.reference}.`);
+      await loadAppointments(session, selectedDate, "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not start consultation.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {section === "availability" && <section className="workspace-card"><h2>Manage availability · Example Clinic</h2><p>Manual and assistant plans use the same conflict check. Publishing adds open slots to the booking schedule.</p><form className="availability-form" onSubmit={(event) => { event.preventDefault(); void mutate({ action: "publish_slots", ...availability }); }}><label>Date<input required type="date" value={availability.date} onChange={(e) => setAvailability({ ...availability, date: e.target.value })}/></label><label>Start<input required type="time" value={availability.start} onChange={(e) => setAvailability({ ...availability, start: e.target.value })}/></label><label>End<input required type="time" value={availability.end} onChange={(e) => setAvailability({ ...availability, end: e.target.value })}/></label><label>Slot duration<select value={availability.duration} onChange={(e) => setAvailability({ ...availability, duration: Number(e.target.value) })}>{[15,20,30,45,60].map((value) => <option key={value} value={value}>{value} minutes</option>)}</select></label><button className="primary">Publish availability</button></form><details className="assistant-schedule"><summary>Use scheduling assistant</summary><form onSubmit={parseAssistant}><label htmlFor="schedule-request">Describe the schedule</label><textarea id="schedule-request" value={assistantText} onChange={(e) => setAssistantText(e.target.value)} placeholder="Add 30-minute slots tomorrow from 4 to 6 PM at Example Clinic."/><button className="secondary-button">Preview schedule</button><button type="button" className="text-action" onClick={() => setAssistantText("Add 30-minute slots tomorrow from 4 to 6 PM at Example Clinic.")}>Use example</button></form>{notice.includes("Preview ready") && <p className="success-message">Preview · Example Clinic · {availability.date} · {availability.start}–{availability.end} · {availability.duration} minutes. Publish above to add it.</p>}</details><h3>Open slots</h3><ul className="compact-list">{(data.open ?? []).slice(0, 12).map((slot) => <li key={slot.slotId}>{dateText(slot.startsAt)} · {slot.clinicName}</li>)}</ul></section>}
+  async function handleCompleteConsultation(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !activeVisitCode) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await staffApi.completeConsultation(activeVisitCode, plan.trim());
+      setNotice(`Consultation ${res.visitCode} completed (${res.outcome}, ${res.releaseState}).`);
+      setActiveVisitCode("");
+      setActiveRef("");
+      setComplaint("");
+      setPlan("");
+      setDoctorTab("appointments");
+      await loadAppointments(session, selectedDate, "");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not complete consultation.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {section === "doctors" && <section className="workspace-card"><h2>Campus affiliation requests</h2><p>Approving a fictional affiliation adds the doctor to this campus roster. Appointment history remains attached to its original visit.</p>{(data.affiliations ?? []).map((item) => <article className="approval-row" key={item.doctorName}><div><strong>{item.doctorName}</strong><p>Main campus · {item.status.replace("_"," ")}</p></div>{item.status === "pending" && <div className="actions"><button className="primary" onClick={() => void mutate({ action: "approve", doctorName: item.doctorName })}>Approve</button><button className="secondary-button" onClick={() => void mutate({ action: "request_changes", doctorName: item.doctorName })}>Request changes</button></div>}</article>)}</section>}
+  async function handleAdmit(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !activeBranch) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await staffApi.admitPatient({
+        stayReference: admitForm.stayReference.trim() || newCode("STAY"),
+        patientCode: admitForm.patientCode.trim(),
+        branchCode: activeBranch,
+        movementCode: newCode("MV"),
+        wardCode: admitForm.wardCode.trim(),
+        bedNumber: admitForm.bedNumber.trim(),
+        doctorCode: admitForm.doctorCode.trim(),
+        time: admitForm.time.trim()
+      });
+      setNotice(`Admitted stay ${res.stayReference}.`);
+      setAdmitForm({ stayReference: "", patientCode: "", wardCode: "", bedNumber: "", doctorCode: "", time: "" });
+      await loadIpdBranchData(activeBranch, stayPatientFilter);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Admission failed.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {section === "staff" && <section className="workspace-card"><h2>Staff and shifts</h2><ul className="compact-list">{(data.staff ?? []).map((item) => <li key={item.name}><strong>{item.name}</strong> · {item.role} · {item.shift} · {item.status}</li>)}</ul><p className="muted">Leave and coverage are demo roster notes; external notifications are not sent.</p></section>}
+  async function handleTransfer(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !activeBranch) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await staffApi.transferPatient(transferForm.stayReference.trim(), {
+        movementCode: newCode("MV"),
+        wardCode: transferForm.wardCode.trim(),
+        bedNumber: transferForm.bedNumber.trim(),
+        doctorCode: transferForm.doctorCode.trim(),
+        time: transferForm.time.trim()
+      });
+      setNotice(`Transferred stay ${res.stayReference}.`);
+      setTransferForm({ stayReference: "", wardCode: "", bedNumber: "", doctorCode: "", time: "" });
+      await loadIpdBranchData(activeBranch, stayPatientFilter);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Transfer failed.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {(section === "finance" || section === "transactions") && <section className="workspace-card"><h2>Recorded transactions · PKR</h2><div className="segmented">{["patient_billing","staff_payroll","consultant_payout"].map((tab) => <button key={tab} className={financeTab === tab ? "segment-active" : "segment"} onClick={() => setFinanceTab(tab)}>{tab.replace("_"," ").replace("_"," ")}</button>)}</div><ul className="compact-list">{(data.ledger ?? []).filter((entry) => entry.description.toLowerCase().includes(financeTab.replaceAll("_"," ").split(" ")[0]) || financeTab === "patient_billing" && entry.description.startsWith("Consultation")).map((entry) => <li key={entry.description}><strong>PKR {entry.amountPKR.toLocaleString()}</strong> · {entry.description} · {entry.status}</li>)}</ul><p className="muted">Local demo ledger only. No money moves.</p></section>}
+  async function handleDischarge(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !activeBranch) return;
+    setBusyAction(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await staffApi.dischargePatient(dischargeForm.stayReference.trim(), {
+        doctorCode: dischargeForm.doctorCode.trim(),
+        time: dischargeForm.time.trim()
+      });
+      setNotice(`Discharged stay ${res.stayReference}.`);
+      setDischargeForm({ stayReference: "", doctorCode: "", time: "" });
+      await loadIpdBranchData(activeBranch, stayPatientFilter);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Discharge failed.");
+    } finally {
+      setBusyAction(false);
+    }
+  }
 
-      {(section === "reports" || section === "assistant") && <section className="workspace-card"><h2>{section === "assistant" ? "Ask about campus visits" : "Campus visit report"}</h2>{section === "assistant" && <form className="inline-form" onSubmit={(e) => { e.preventDefault(); setNotice("Report is scoped to Demo Community Hospital · Main campus and uses recorded visit outcomes."); }}><label>Question<input defaultValue="Show cardiology visits this week by doctor"/></label><button className="primary">Show report</button></form>}<p>{data.campus} · {data.bookedVisits ?? 0} booked visits · {data.completedVisits ?? 0} completed visits</p><ul className="compact-list">{(data.byDoctor ?? []).map((row) => <li key={row.doctorName}><strong>{row.doctorName}</strong> · {row.specialty} · {row.completedVisits} completed visits</li>)}</ul>{!(data.byDoctor ?? []).length && <p className="empty-state">No completed campus visits yet. Complete a checked-in visit to populate this report.</p>}</section>}
-    </section></div>}
-  </main>;
-}
+  const checkedInQueue = useMemo(
+    () => appointments.filter((a) => a.arrivalTime !== null && a.outcome === "CONFIRMED"),
+    [appointments]
+  );
 
-function VisitList({ visits, actor, onAction }: { visits: Visit[]; actor: Actor; onAction: (id: string, action: string) => void }) {
-  if (!visits.length) return <p className="empty-state">No visits in this view yet. A saved patient booking will appear here automatically.</p>;
-  return <ul className="visit-list">{visits.map((visit) => <li key={visit.slotId}><div><strong>{visit.attendeeName}</strong><p>{visit.doctorName} · {visit.clinicName} · {dateText(visit.startsAt)}</p><p>Ref {visit.reference} · PKR {visit.consultationFeePKR.toLocaleString()} · <span className={`status status-${visit.status}`}>{visit.status.replace("_"," ")}</span></p><p>Source · {visit.source.replaceAll("_"," ")} · Activity · {visit.activity}</p></div><div className="actions">{visit.status === "confirmed" && <button className="secondary-button" onClick={() => onAction(visit.slotId,"check_in")}>Check in</button>}{visit.status === "checked_in" && <button className="primary" onClick={() => onAction(visit.slotId,"complete")}>Complete visit</button>}{visit.status === "completed" && <span className="status-text">Outcome recorded</span>}</div></li>)}</ul>;
-}
-function WalkInList({ items, onComplete }: { items: WalkIn[]; onComplete: (id: string) => void }) {
-  if (!items.length) return <p className="muted">No campus walk-ins recorded.</p>;
-  return <ul className="visit-list">{items.map((item) => <li key={item.id}><div><strong>{item.patientLabel} · Walk-in</strong><p>{item.department} · {item.doctorName} · {item.status}</p></div>{item.status !== "completed" && <button className="primary" onClick={() => onComplete(item.id)}>Complete visit</button>}</li>)}</ul>;
+  const hospitalNavItems = useMemo(() => {
+    if (!session) return [];
+    if (isAdminRole(session.role)) {
+      return [
+        { id: "overview" as const, label: "Hospital overview" },
+        { id: "opd" as const, label: "OPD queue" },
+        { id: "ipd" as const, label: "IPD & beds" }
+      ];
+    }
+    return [
+      { id: "opd" as const, label: "OPD queue & check-in" },
+      { id: "ipd" as const, label: "IPD & beds" }
+    ];
+  }, [session]);
+
+  return (
+    <main className={styles.shell}>
+      <header className={styles.topbar}>
+        <div className={styles.brandGroup}>
+          <Link className={styles.brand} href="/">
+            <span className={styles.brandMark}>+</span> SWCare
+          </Link>
+          <Link className={styles.backLink} href="/doctor-entry">
+            ← Back
+          </Link>
+        </div>
+        <span className={styles.scopeChip}>
+          {kind === "doctor"
+            ? "Doctor workspace"
+            : session?.branchCode
+              ? `Hospital · Branch ${session.branchCode}`
+              : session?.hospitalCode
+                ? `Hospital · ${session.hospitalCode}`
+                : "Hospital workspace"}
+        </span>
+        <div className={styles.topActions}>
+          <Link className={styles.quietLink} href="/patient">
+            Patient view
+          </Link>
+          {session && (
+            <button
+              className={styles.quietBtn}
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleLogout()}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+      </header>
+
+      {sessionLoading ? (
+        <section className={styles.loginCard} aria-busy="true">
+          <p className={styles.muted} role="status">
+            Checking staff session…
+          </p>
+        </section>
+      ) : !session ? (
+        <section className={styles.loginCard}>
+          <p className={styles.eyebrow}>Authenticated staff access</p>
+          <h1>{kind === "doctor" ? "Doctor sign-in" : "Hospital staff sign-in"}</h1>
+          <p className={styles.muted}>
+            {kind === "doctor"
+              ? "Sign in with your clinician account to view your appointments, patient queue, and consultation workspace."
+              : "Sign in with your hospital administrator or receptionist account."}
+          </p>
+          {error && (
+            <p className={styles.alertError} role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className={styles.alertSuccess} role="status">
+              {notice}
+            </p>
+          )}
+          <form className={styles.formGrid} onSubmit={(e) => void handleLogin(e)}>
+            <label className={styles.field}>
+              Login
+              <input
+                required
+                autoComplete="username"
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder={kind === "doctor" ? "saad@example.test" : "admin.demo or desk.demo"}
+              />
+            </label>
+            <label className={styles.field}>
+              Password
+              <input
+                required
+                type="password"
+                autoComplete="current-password"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+              />
+            </label>
+            <button className={styles.primaryBtn} type="submit" disabled={authBusy}>
+              {authBusy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+        </section>
+      ) : !roleMatchesWorkspace ? (
+        <section className={styles.loginCard}>
+          <p className={styles.eyebrow}>Scope mismatch</p>
+          <h1>Wrong workspace for {session.role}</h1>
+          <p className={styles.muted}>
+            Your active session ({session.personCode}) is scoped to {session.role}. Open the matching workspace or sign
+            out.
+          </p>
+          <div className={styles.controlsRow}>
+            <Link
+              className={styles.primaryBtn}
+              href={isDoctorRole(session.role) ? "/workspace/doctor" : "/workspace/hospital"}
+            >
+              Go to {isDoctorRole(session.role) ? "Doctor workspace" : "Hospital workspace"}
+            </Link>
+            <button className={styles.quietBtn} type="button" onClick={() => void handleLogout()}>
+              Sign out
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className={styles.layout}>
+          <aside className={styles.sidebar}>
+            <p className={styles.eyebrow}>{session.role}</p>
+            <h2>{session.personCode}</h2>
+            {session.branchCode && <p className={styles.muted}>Branch: {session.branchCode}</p>}
+            <nav className={styles.navList} aria-label="Workspace sections">
+              {kind === "doctor" ? (
+                <>
+                  <button
+                    type="button"
+                    className={doctorTab === "appointments" ? styles.navBtnActive : styles.navBtn}
+                    onClick={() => setDoctorTab("appointments")}
+                  >
+                    Today&apos;s appointments ({appointments.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={doctorTab === "queue" ? styles.navBtnActive : styles.navBtn}
+                    onClick={() => setDoctorTab("queue")}
+                  >
+                    Patient queue ({checkedInQueue.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={doctorTab === "consultation" ? styles.navBtnActive : styles.navBtn}
+                    onClick={() => setDoctorTab("consultation")}
+                  >
+                    Consultation workspace
+                  </button>
+                </>
+              ) : (
+                hospitalNavItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={hospitalTab === item.id ? styles.navBtnActive : styles.navBtn}
+                    onClick={() => setHospitalTab(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))
+              )}
+            </nav>
+          </aside>
+
+          <section className={styles.main}>
+            <div className={styles.headingRow}>
+              <div className={styles.headingBlock}>
+                <p className={styles.eyebrow}>
+                  {kind === "doctor" ? "Clinician operations" : "Hospital operations"} · Asia/Karachi
+                </p>
+                <h1>
+                  {kind === "doctor"
+                    ? doctorTab === "appointments"
+                      ? "Today's appointments"
+                      : doctorTab === "queue"
+                        ? "Checked-in patient queue"
+                        : "Consultation workspace"
+                    : hospitalTab === "overview"
+                      ? "Hospital operational overview"
+                      : hospitalTab === "opd"
+                        ? "OPD queue & check-in"
+                        : "IPD & bed management"}
+                </h1>
+              </div>
+
+              <div className={styles.controlsRow}>
+                <label className={styles.field}>
+                  Date (PKT)
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                  />
+                </label>
+                {kind === "hospital" && !session.branchCode && (
+                  <label className={styles.field}>
+                    Branch code
+                    <input
+                      value={branchInput}
+                      onChange={(e) => setBranchInput(e.target.value)}
+                      placeholder="e.g. B01"
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className={styles.secondaryBtn}
+                  disabled={appointmentsLoading || busyAction}
+                  onClick={() => void refreshWorkspace(session)}
+                >
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <p className={styles.alertError} role="alert">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p className={styles.alertSuccess} role="status">
+                {notice}
+              </p>
+            )}
+
+            {/* DOCTOR WORKSPACE */}
+            {kind === "doctor" && doctorTab === "appointments" && (
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <h2>Appointments for {selectedDate}</h2>
+                </div>
+                {appointmentsLoading ? (
+                  <p className={styles.muted} role="status">
+                    Loading appointments…
+                  </p>
+                ) : appointments.length === 0 ? (
+                  <p className={styles.alertInfo} role="status">
+                    No appointments scheduled for {selectedDate}.
+                  </p>
+                ) : (
+                  <ul className={styles.list}>
+                    {appointments.map((appt) => (
+                      <li className={styles.listItem} key={appt.reference}>
+                        <div className={styles.itemMeta}>
+                          <strong>
+                            {appt.reference} · Patient {appt.patientCode}
+                          </strong>
+                          <span>
+                            {formatUtcToKarachi(appt.startsAt)} · {appt.mode}
+                          </span>
+                          <div className={styles.badgeRow}>
+                            <span
+                              className={
+                                appt.outcome === "COMPLETED"
+                                  ? styles.badgeDone
+                                  : appt.arrivalTime
+                                    ? styles.badgeReady
+                                    : styles.badge
+                              }
+                            >
+                              {appt.outcome}
+                            </span>
+                            {appt.arrivalTime && (
+                              <span className={styles.badgeReady}>
+                                Arrived {formatUtcToKarachi(appt.arrivalTime)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {appt.outcome === "CONFIRMED" && (
+                          <button
+                            type="button"
+                            className={styles.primaryBtn}
+                            onClick={() => {
+                              setActiveRef(appt.reference);
+                              setActiveVisitCode("");
+                              setDoctorTab("consultation");
+                            }}
+                          >
+                            Start consultation
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {kind === "doctor" && doctorTab === "queue" && (
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <h2>Checked-in patient queue</h2>
+                </div>
+                {appointmentsLoading ? (
+                  <p className={styles.muted} role="status">
+                    Loading patient queue…
+                  </p>
+                ) : checkedInQueue.length === 0 ? (
+                  <p className={styles.alertInfo} role="status">
+                    No checked-in patients waiting for {selectedDate}.
+                  </p>
+                ) : (
+                  <ul className={styles.list}>
+                    {checkedInQueue.map((appt) => (
+                      <li className={styles.listItem} key={appt.reference}>
+                        <div className={styles.itemMeta}>
+                          <strong>
+                            Patient {appt.patientCode} · Ref {appt.reference}
+                          </strong>
+                          <span>
+                            Scheduled {formatUtcToKarachi(appt.startsAt)} · Arrived{" "}
+                            {formatUtcToKarachi(appt.arrivalTime)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.primaryBtn}
+                          onClick={() => {
+                            setActiveRef(appt.reference);
+                            setActiveVisitCode("");
+                            setDoctorTab("consultation");
+                          }}
+                        >
+                          Open consultation
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {kind === "doctor" && doctorTab === "consultation" && (
+              <section className={styles.card}>
+                <h2>Consultation workspace</h2>
+                {!activeVisitCode ? (
+                  <form className={styles.formGrid} onSubmit={(e) => void handleStartConsultation(e)}>
+                    <label className={styles.field}>
+                      Booking reference
+                      <input
+                        required
+                        value={activeRef}
+                        onChange={(e) => setActiveRef(e.target.value)}
+                        placeholder="Select an appointment or enter reference"
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      Presenting complaint
+                      <textarea
+                        required
+                        value={complaint}
+                        onChange={(e) => setComplaint(e.target.value)}
+                        placeholder="Enter clinical presenting complaint"
+                      />
+                    </label>
+                    <div className={styles.controlsRow}>
+                      <button className={styles.primaryBtn} type="submit" disabled={busyAction || !activeRef.trim()}>
+                        {busyAction ? "Starting…" : "Start consultation"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form className={styles.formGrid} onSubmit={(e) => void handleCompleteConsultation(e)}>
+                    <p className={styles.alertInfo}>
+                      Active visit <strong>{activeVisitCode}</strong> for booking <strong>{activeRef}</strong>.
+                    </p>
+                    <label className={styles.field}>
+                      Assessment &amp; care plan
+                      <textarea
+                        required
+                        value={plan}
+                        onChange={(e) => setPlan(e.target.value)}
+                        placeholder="Enter finalized clinical plan (saved as PRIVATE until explicit release)"
+                      />
+                    </label>
+                    <div className={styles.controlsRow}>
+                      <button className={styles.primaryBtn} type="submit" disabled={busyAction || !plan.trim()}>
+                        {busyAction ? "Completing…" : "Complete consultation"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            )}
+
+            {/* HOSPITAL WORKSPACE */}
+            {kind === "hospital" && hospitalTab === "overview" && isAdminRole(session.role) && (
+              <HospitalOverviewPanel
+                hospitalLabel={session.hospitalCode ?? "Hospital"}
+                day={selectedDate}
+                scopeKey={selectedDate}
+                state={overviewState}
+              />
+            )}
+
+            {kind === "hospital" && hospitalTab === "opd" && (
+              <section className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <h2>
+                    OPD queue {activeBranch ? `· Branch ${activeBranch}` : ""} ({selectedDate})
+                  </h2>
+                </div>
+                {appointmentsLoading ? (
+                  <p className={styles.muted} role="status">
+                    Loading OPD queue…
+                  </p>
+                ) : appointments.length === 0 ? (
+                  <p className={styles.alertInfo} role="status">
+                    No OPD appointments found for {selectedDate}.
+                  </p>
+                ) : (
+                  <ul className={styles.list}>
+                    {appointments.map((appt) => (
+                      <li className={styles.listItem} key={appt.reference}>
+                        <div className={styles.itemMeta}>
+                          <strong>
+                            {appt.reference} · Patient {appt.patientCode}
+                          </strong>
+                          <span>
+                            Doctor {appt.doctorCode} · {formatUtcToKarachi(appt.startsAt)} · {appt.mode}
+                          </span>
+                          <div className={styles.badgeRow}>
+                            <span className={appt.arrivalTime ? styles.badgeReady : styles.badge}>{appt.outcome}</span>
+                            {appt.arrivalTime && (
+                              <span className={styles.badgeReady}>
+                                Checked in {formatUtcToKarachi(appt.arrivalTime)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {isReceptionRole(session.role) &&
+                          appt.outcome === "CONFIRMED" &&
+                          appt.mode === "IN_PERSON" &&
+                          !appt.arrivalTime && (
+                            <button
+                              type="button"
+                              className={styles.primaryBtn}
+                              disabled={busyAction}
+                              onClick={() => void handleCheckIn(appt.reference)}
+                            >
+                              Check in
+                            </button>
+                          )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {kind === "hospital" && hospitalTab === "ipd" && (
+              <>
+                {ipdStatusNotice && (
+                  <p className={styles.alertInfo} role="status">
+                    {ipdStatusNotice}
+                  </p>
+                )}
+
+                <BranchBedsPanel
+                  branchLabel={activeBranch ? `Branch ${activeBranch}` : "No branch selected"}
+                  scopeKey={activeBranch}
+                  state={bedsState}
+                />
+
+                <section className={styles.card}>
+                  <div className={styles.cardHeader}>
+                    <h2>Stay history</h2>
+                    <div className={styles.controlsRow}>
+                      <label className={styles.field}>
+                        Patient code (optional)
+                        <input
+                          value={stayPatientFilter}
+                          onChange={(e) => setStayPatientFilter(e.target.value)}
+                          placeholder="e.g. P01"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className={styles.secondaryBtn}
+                        onClick={() => void loadIpdBranchData(activeBranch, stayPatientFilter)}
+                      >
+                        Load stays
+                      </button>
+                    </div>
+                  </div>
+                  {stays.length === 0 ? (
+                    <p className={styles.alertInfo} role="status">
+                      No stay movements returned for this branch/filter.
+                    </p>
+                  ) : (
+                    <div className={styles.tableWrap}>
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Stay</th>
+                            <th>Patient</th>
+                            <th>Ward / Bed</th>
+                            <th>Entered</th>
+                            <th>Exited</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {stays.map((m, idx) => (
+                            <tr key={`${m.movementCode ?? idx}`}>
+                              <td>{String(m.stayReference ?? m.STAY_REFERENCE ?? "—")}</td>
+                              <td>{String(m.patientCode ?? m.PATIENT_CODE ?? "—")}</td>
+                              <td>
+                                {String(m.wardCode ?? m.WARD_CODE ?? "—")} / {String(m.bedNumber ?? m.BED_NUMBER ?? "—")}
+                              </td>
+                              <td>{formatUtcToKarachi(String(m.enteredAt ?? m.ENTERED_AT ?? ""))}</td>
+                              <td>{formatUtcToKarachi(String(m.exitedAt ?? m.EXITED_AT ?? ""))}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <div className={styles.twoCol}>
+                  <section className={styles.card}>
+                    <h2>Admit patient</h2>
+                    <form className={styles.formGrid} onSubmit={(e) => void handleAdmit(e)}>
+                      <label className={styles.field}>
+                        Patient code
+                        <input
+                          required
+                          value={admitForm.patientCode}
+                          onChange={(e) => setAdmitForm((f) => ({ ...f, patientCode: e.target.value }))}
+                          placeholder="P01"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Ward code
+                        <input
+                          required
+                          value={admitForm.wardCode}
+                          onChange={(e) => setAdmitForm((f) => ({ ...f, wardCode: e.target.value }))}
+                          placeholder="W1"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Bed number
+                        <input
+                          required
+                          value={admitForm.bedNumber}
+                          onChange={(e) => setAdmitForm((f) => ({ ...f, bedNumber: e.target.value }))}
+                          placeholder="04"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Responsible doctor code
+                        <input
+                          required
+                          value={admitForm.doctorCode}
+                          onChange={(e) => setAdmitForm((f) => ({ ...f, doctorCode: e.target.value }))}
+                          placeholder="D01"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        UTC time (YYYY-MM-DD HH:MM:SS)
+                        <input
+                          required
+                          value={admitForm.time}
+                          onChange={(e) => setAdmitForm((f) => ({ ...f, time: e.target.value }))}
+                          placeholder="2026-12-14 16:00:00"
+                        />
+                      </label>
+                      <button className={styles.primaryBtn} type="submit" disabled={busyAction || !activeBranch}>
+                        Admit patient
+                      </button>
+                    </form>
+                  </section>
+
+                  <section className={styles.card}>
+                    <h2>Transfer or discharge</h2>
+                    <form className={styles.formGrid} onSubmit={(e) => void handleTransfer(e)}>
+                      <label className={styles.field}>
+                        Stay reference
+                        <input
+                          required
+                          value={transferForm.stayReference}
+                          onChange={(e) => setTransferForm((f) => ({ ...f, stayReference: e.target.value }))}
+                          placeholder="STAY1"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Destination ward
+                        <input
+                          required
+                          value={transferForm.wardCode}
+                          onChange={(e) => setTransferForm((f) => ({ ...f, wardCode: e.target.value }))}
+                          placeholder="ICU1"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Destination bed
+                        <input
+                          required
+                          value={transferForm.bedNumber}
+                          onChange={(e) => setTransferForm((f) => ({ ...f, bedNumber: e.target.value }))}
+                          placeholder="02"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Doctor code
+                        <input
+                          required
+                          value={transferForm.doctorCode}
+                          onChange={(e) => setTransferForm((f) => ({ ...f, doctorCode: e.target.value }))}
+                          placeholder="D01"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        UTC time (YYYY-MM-DD HH:MM:SS)
+                        <input
+                          required
+                          value={transferForm.time}
+                          onChange={(e) => setTransferForm((f) => ({ ...f, time: e.target.value }))}
+                          placeholder="2026-12-14 17:00:00"
+                        />
+                      </label>
+                      <button className={styles.secondaryBtn} type="submit" disabled={busyAction || !activeBranch}>
+                        Transfer bed
+                      </button>
+                    </form>
+
+                    <hr />
+
+                    <form className={styles.formGrid} onSubmit={(e) => void handleDischarge(e)}>
+                      <label className={styles.field}>
+                        Stay reference
+                        <input
+                          required
+                          value={dischargeForm.stayReference}
+                          onChange={(e) => setDischargeForm((f) => ({ ...f, stayReference: e.target.value }))}
+                          placeholder="STAY1"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        Discharge doctor code
+                        <input
+                          required
+                          value={dischargeForm.doctorCode}
+                          onChange={(e) => setDischargeForm((f) => ({ ...f, doctorCode: e.target.value }))}
+                          placeholder="D01"
+                        />
+                      </label>
+                      <label className={styles.field}>
+                        UTC time (YYYY-MM-DD HH:MM:SS)
+                        <input
+                          required
+                          value={dischargeForm.time}
+                          onChange={(e) => setDischargeForm((f) => ({ ...f, time: e.target.value }))}
+                          placeholder="2026-12-14 18:00:00"
+                        />
+                      </label>
+                      <button className={styles.quietBtn} type="submit" disabled={busyAction || !activeBranch}>
+                        Discharge stay
+                      </button>
+                    </form>
+                  </section>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </main>
+  );
 }
