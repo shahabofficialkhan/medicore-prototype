@@ -3,7 +3,7 @@
 ## Phase 2 · Approved patient provisioning checkpoint
 
 - **Branch:** `feature/swcare-final-application`
-- **Latest committed checkpoint:** `00d30e569b7ca1d7fb3762ccc9eac5bedecd0940`; this work remains local and uncommitted.
+- **Implementation commit:** `3bf8359c4b1b7db8750cba33f1ec6b29219fe980`.
 - **Application PR:** [#22 — draft MySQL application integration](https://github.com/shahabofficialkhan/medicore-prototype/pull/22).
 - **Independent PR:** [#23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23), head `767858290ecaeffb4f629b510af3022e037f2aba`, still open and mergeable. It was inspected, not merged.
 - The user approved this patient-provisioning scope only. Staff authentication and other new database permissions remain unapproved.
@@ -36,7 +36,7 @@
 - Doctor/hospital directories remain demo-only; no live MySQL directory query or online/additional-city search is implemented.
 - Doctor, administrator, and receptionist authentication, scoped dashboards, and connected OPD/IPD workflows remain unimplemented.
 - Patient self-registration stays disabled. The new provisioner is a local CLI only and must not be configured in the web-server environment.
-- No commit, push, PR update, merge, or deployment occurred in this checkpoint.
+- Commit `3bf8359` is prepared for draft PR #22. No merge or deployment occurred.
 
 **Exact next action:** seek approval for a separate, read-only MySQL doctor/hospital directory procedure and patient-role `EXECUTE` grants before implementing live directory queries.
 
