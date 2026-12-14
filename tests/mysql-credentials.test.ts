@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import {
   createPasswordProof,
@@ -7,7 +8,7 @@ import {
 } from "../lib/mysql-credentials.ts";
 
 test("verifies the fixed Argon2id proof and rejects malformed or sentinel credentials", async () => {
-  const password = "Fictional-Patient-Secret-Only-For-Test";
+  const password = randomBytes(32).toString("base64url");
   const proof = await createPasswordProof(password);
 
   assert.equal(proof.length, 97);
