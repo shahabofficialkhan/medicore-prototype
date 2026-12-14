@@ -4,7 +4,7 @@
 **Integration branch:** `feature/swcare-submission-ready`
 **Application base:** `1396809225b3dae8bdb77dbcbb2f106df5cf2fdd`
 **Local runbook checkpoint:** `e0624b7cc9f40a81a9a1efd54536692a51a52618`
-**Draft integration PR:** [#25](https://github.com/shahabofficialkhan/medicore-prototype/pull/25)
+**Draft integration PR:** [#26](https://github.com/shahabofficialkhan/medicore-prototype/pull/26)
 **Existing patient integration PR:** [#22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22)
 
 ## Local application for owner testing
@@ -45,8 +45,8 @@ Actual demo records are fictional. The seeded schedule has Lahore in-person reco
 ## Integration review and limitations
 
 - The branch is a separate integration worktree based on the verified PR #22 head. It preserves the pre-existing CSS change in the original worktree.
-- Reviewed Codex PR #24 at `94ff87369d0731fe88008badb93b01beef31c7e6`: its diff from the application head currently contains only `docs/reviews/SWCare-Staff-API-Contract.md`, which labels implementation as in progress. No staff database routines, grants or routes were integrated.
-- No remote `feature/swcare-final-dashboards` branch or corresponding Antigravity PR was available to review at integration time. No dashboard code was guessed or enabled.
+- Reviewed Codex PR #24 at `94ff87369d0731fe88008badb93b01beef31c7e6`: its diff from the application head contains only `docs/reviews/SWCare-Staff-API-Contract.md`, which labels implementation as in progress. No staff database routines, grants or routes were integrated.
+- Reviewed Antigravity PR #25 at `3cc7799f3263656065aac71d1fd74b1c00891222`: it adds a workspace UI, CSS, frontend staff client, and client tests, but no matching `/api/staff/*` route handlers or database procedures. The current staff API calls have no implementation behind them. This incomplete feature was not integrated or enabled.
 - Consequently, authenticated receptionist check-in, treating-doctor consultation completion, authenticated hospital reporting, staff dashboards, OPD/IPD workflows and clinical authorization are **not implemented in MySQL mode**. Do not select SQLite demo roles as a substitute for MySQL staff identity.
 - Public patient self-registration remains disabled. Fictional patient provisioning uses a separate local execute-only CLI identity; it is not configured in the app runtime.
 - The app is for fictional coursework demonstration only; it is not approved for real patient data, clinical use, public hosting, or production authentication.

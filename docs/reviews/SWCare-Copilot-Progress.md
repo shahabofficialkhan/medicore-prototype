@@ -4,7 +4,7 @@
 
 - **Integration branch:** `feature/swcare-submission-ready`, isolated worktree based on verified app head `1396809225b3dae8bdb77dbcbb2f106df5cf2fdd`.
 - **Local runbook commit:** `e0624b7cc9f40a81a9a1efd54536692a51a52618`. Final handoff and this progress update are in the next documentation checkpoint.
-- **Draft PR target:** [#25](https://github.com/shahabofficialkhan/medicore-prototype/pull/25); no merge or deployment.
+- **Draft PR target:** [#26](https://github.com/shahabofficialkhan/medicore-prototype/pull/26); no merge or deployment.
 - **Running local URL:** `http://127.0.0.1:3410/patient` against a fresh private MySQL 26.7 sandbox with networking disabled. Private environment files and fictional login details are under `/tmp/swcare-demo-private/`, mode `0600`; none are in Git.
 
 ### Completed and verified in this sprint
@@ -20,8 +20,8 @@
 
 ### Team integration review and remaining limitations
 
-- Codex PR #24 at head `94ff87369d0731fe88008badb93b01beef31c7e6` currently differs from the app base only by an early staff API contract document. It does not contain staff SQL procedures/grants or executable staff routes, so it was not integrated as working functionality.
-- No remote `feature/swcare-final-dashboards` branch or corresponding Antigravity PR was visible. No dashboard code was guessed or enabled.
+- Codex PR #24 at head `94ff87369d0731fe88008badb93b01beef31c7e6` differs from the app base only by an early staff API contract document. It does not contain staff SQL procedures/grants or executable staff routes, so it was not integrated as working functionality.
+- Antigravity PR #25 at head `3cc7799f3263656065aac71d1fd74b1c00891222` adds workspace UI, CSS, a frontend staff client, and client tests, but no matching `/api/staff/*` route handlers or database procedures. Its current staff calls have no backend, so this incomplete branch was reviewed but not integrated or enabled.
 - MySQL staff authentication, receptionist check-in, treating-doctor completion, hospital reports through authenticated scope, staff dashboards and OPD/IPD workflows remain disabled/unimplemented. Patient self-registration stays disabled. No actual MySQL browser E2E for staff, public deployment or external infrastructure was performed.
 - The original `app/globals.css` edit remains untouched in the original worktree and is not included in this branch.
 - Temporary QA and restore sandboxes are disposable; only the named demo sandbox is intended to remain running for owner testing.
