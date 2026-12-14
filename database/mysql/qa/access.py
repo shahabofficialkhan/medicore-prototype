@@ -58,13 +58,14 @@ app_support = app_support.replace(
 )
 run(app_support)
 run((qa / 'roles.sql').read_text().replace('SCHEMA_TOKEN', db).replace('PREFIX_TOKEN', prefix))
+run("CALL publish_session('DRAFT','D02','ONLINE')")
 expect('locked role accounts', run(f"SELECT COUNT(*) FROM mysql.user WHERE LEFT(User,12)='{prefix}' AND account_locked='Y'"), '7')
 expect('locked definer core procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
  WHERE routine_schema=DATABASE() AND routine_name NOT LIKE 'app_patient_%'
    AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
 expect('locked definer application procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
  WHERE routine_schema=DATABASE() AND routine_name LIKE 'app_patient_%'
-   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '7')
+   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '9')
 expect('logical business relation inventory unchanged', run("""SELECT COUNT(*) FROM information_schema.tables
  WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name<>'APP_PATIENT_SESSION'"""), '43')
 
@@ -101,7 +102,23 @@ for role, (success, forbidden) in actions.items():
                 expect('patient session resolves', run(f"CALL app_patient_get_session({session_call})", client).splitlines()[0].split('\t')[0], 'P01')
                 run("CALL app_patient_bookings('P01','P01')", client)
                 run("CALL app_patient_bookings('P01','P02')", client, failure='C07 C08')
-                run("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", client)
+                run("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL,'IN_PERSON',NULL)", client)
+                doctors = run("CALL app_patient_doctor_directory(NULL,'Lahore','Saad','General','IN_PERSON')", client)
+                expect('doctor directory uses future eligible records', ('D01' in doctors and 'General medicine' in doctors), True)
+                expect('doctor directory excludes contacts and qualifications',
+                       not any(value in doctors for value in ('@example.test', '00000001', 'Demo qualification')), True)
+                hospitals = run("CALL app_patient_hospital_directory('H01','Lahore',NULL)", client)
+                expect('hospital directory returns active branch and approved roster',
+                       ('H01' in hospitals and 'B01' in hospitals and 'D01' in hospitals), True)
+                expect('hospital directory excludes contact and registration data',
+                       not any(value in hospitals for value in ('@example.test', '00000003', 'Demo registration')), True)
+                online_slots = run("CALL app_patient_open_slots(NULL,NULL,NULL,'Amina',NULL,'ONLINE',NULL)", client)
+                expect('online open slots have no physical address', ('ONLINE' in online_slots and 'NULL' in online_slots), True)
+                online_doctors = run("CALL app_patient_doctor_directory(NULL,NULL,'Amina',NULL,'ONLINE')", client)
+                expect('online directory lists actual online schedule', ('D02' in online_doctors and 'ONLINE' in online_doctors), True)
+                run("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL,'ONLINE',NULL)", client, failure='1644')
+                expect('unrecorded city returns no in-person slots',
+                       run("CALL app_patient_open_slots('Karachi',NULL,NULL,NULL,NULL,'IN_PERSON',NULL)", client), '')
                 run(f"CALL app_patient_revoke_session({session_call})", client)
                 expect('patient logout revokes session', run(f"CALL app_patient_get_session({session_call})", client), '')
                 revoked_hash = hashlib.sha256(bytes.fromhex(secrets.token_hex(32))).hexdigest()
@@ -113,7 +130,7 @@ for role, (success, forbidden) in actions.items():
                 run("UPDATE ACCOUNT SET ACCOUNT_STATE='ACTIVE' WHERE ACCOUNT_CODE='AC1'")
                 run("CALL request_change('QA-R','QA-BK','P01','MOVE','demo','MAIN-2')", client)
                 run("CALL resolve_change('QA-R','P01',1,'MAIN-2','QA-REPLACED')", client)
-                run('SELECT SLOT_CODE FROM v_open_slot LIMIT 1', client)
+                run('SELECT SLOT_CODE FROM v_open_slot LIMIT 1', client, failure='1142')
                 run("CALL released_visits('P01','P02')", client, failure='C08')
                 run("CALL app_patient_provision_demo(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)",
                     client, failure='1370')
@@ -153,7 +170,9 @@ for role, (success, forbidden) in actions.items():
             ]
             if role != 'patient':
                 denied_calls.append(("CALL app_patient_get_session(UNHEX(REPEAT('00',32)))", '1370'))
-                denied_calls.append(("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", '1370'))
+                denied_calls.append(("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL,'IN_PERSON',NULL)", '1370'))
+                denied_calls.append(("CALL app_patient_doctor_directory(NULL,NULL,NULL,NULL,NULL)", '1370'))
+                denied_calls.append(("CALL app_patient_hospital_directory(NULL,NULL,NULL)", '1370'))
             for sql, code in denied_calls:
                 run(sql, client, failure=code)
             print('PASS', role, 'allowed workflow and', len(denied_calls), 'denied operations')
@@ -181,7 +200,9 @@ try:
         patient_client = ['mysql', '--defaults-file=' + patient_file.name, *opts, '-u' + patient_user]
         provisioner_denials = [
             ("CALL app_patient_lookup_login('Sana.demo')", '1370'),
-            ("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", '1370'),
+            ("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL,'IN_PERSON',NULL)", '1370'),
+            ("CALL app_patient_doctor_directory(NULL,NULL,NULL,NULL,NULL)", '1370'),
+            ("CALL app_patient_hospital_directory(NULL,NULL,NULL)", '1370'),
             ("CALL book_slot('QA-PV','MAIN-1','P01','P01','19.99')", '1370'),
             ("SELECT CREDENTIAL_PROOF FROM ACCOUNT", '1142'),
             ("SELECT * FROM APP_PATIENT_SESSION", '1142'),
@@ -208,6 +229,13 @@ try:
         if smoke.returncode or 'PASS fictional patient provisioning' not in smoke.stdout:
             raise RuntimeError('Patient provisioning adapter smoke failed')
         print(smoke.stdout.strip())
+        directory_smoke = subprocess.run(
+            ['node', '--conditions=react-server', 'scripts/mysql-patient-directory-smoke.ts'],
+            cwd=qa.parents[2], env=env, capture_output=True, text=True, timeout=60)
+        if directory_smoke.returncode or 'PASS MySQL directory routes' not in directory_smoke.stdout:
+            details = (directory_smoke.stdout + directory_smoke.stderr).strip()
+            raise RuntimeError('Patient directory route smoke failed: ' + (details or 'no diagnostic output'))
+        print(directory_smoke.stdout.strip())
         login = env['SWCARE_PROVISIONING_SMOKE_LOGIN']
         expect('provisioned fictional person/patient/account', run(
             f"SELECT COUNT(*) FROM PERSON p JOIN PATIENT pt ON pt.PERSON_CODE=p.PERSON_CODE "
@@ -217,13 +245,47 @@ try:
         expect('duplicate login leaves one patient subtype', run(
             "SELECT COUNT(*) FROM PATIENT pt JOIN PERSON p ON p.PERSON_CODE=pt.PERSON_CODE "
             "WHERE p.GIVEN_NAME='Fictional' AND p.FAMILY_NAME='Provisioning QA'"), '1')
+        booking_credentials = []
+        for index in (1, 2):
+            login = 'swcare.provisioning.' + secrets.token_hex(8)
+            password = secrets.token_urlsafe(32)
+            env.update({
+                'SWCARE_PROVISIONING_SMOKE_LOGIN': login,
+                'SWCARE_PROVISIONING_SMOKE_PASSWORD': password,
+                'SWCARE_PROVISIONING_SMOKE_GIVEN_NAME': 'Fictional',
+                'SWCARE_PROVISIONING_SMOKE_FAMILY_NAME': f'Booking QA {index}',
+            })
+            provision_booking_patient = subprocess.run(
+                ['node', '--conditions=react-server', 'scripts/mysql-patient-provisioning-smoke.ts'],
+                cwd=qa.parents[2], env=env, capture_output=True, text=True, timeout=60)
+            if provision_booking_patient.returncode or 'PASS fictional patient provisioning' not in provision_booking_patient.stdout:
+                details = (provision_booking_patient.stdout + provision_booking_patient.stderr).strip()
+                raise RuntimeError('Booking-smoke patient provisioning failed: ' + (details or 'no diagnostic output'))
+            booking_credentials.append((login, password))
+        env.pop('SWCARE_PROVISIONING_SMOKE_PASSWORD', None)
+        env.pop('SWCARE_PROVISIONING_SMOKE_GIVEN_NAME', None)
+        env.pop('SWCARE_PROVISIONING_SMOKE_FAMILY_NAME', None)
+        env.update({
+            'SWCARE_AUTH_SMOKE_LOGIN': booking_credentials[0][0],
+            'SWCARE_AUTH_SMOKE_PASSWORD': booking_credentials[0][1],
+            'SWCARE_AUTH_SMOKE_LOGIN_2': booking_credentials[1][0],
+            'SWCARE_AUTH_SMOKE_PASSWORD_2': booking_credentials[1][1],
+            'SWCARE_BOOKING_SMOKE_DISPOSABLE': 'I_UNDERSTAND',
+        })
+        booking_smoke = subprocess.run(
+            ['node', '--conditions=react-server', 'scripts/mysql-patient-booking-smoke.ts'],
+            cwd=qa.parents[2], env=env, capture_output=True, text=True, timeout=90)
+        if booking_smoke.returncode or 'PASS MySQL patient routes' not in booking_smoke.stdout:
+            details = (booking_smoke.stdout + booking_smoke.stderr).strip()
+            raise RuntimeError('Patient booking route smoke failed: ' + (details or 'no diagnostic output'))
+        print(booking_smoke.stdout.strip())
         print('PASS provisioner denied direct table/routine access', len(provisioner_denials), 'denials')
 finally:
     run('DROP USER ' + patient_principal)
     run('DROP USER ' + provisioner_principal)
 
 run((qa / 'volume.sql').read_text())
-expect('appointment volume', run('SELECT COUNT(*) FROM APPOINTMENT'), '966')
+expect('appointment volume', run('SELECT COUNT(*) FROM APPOINTMENT'), '968')
 for start, end in [('2024-03-01','2024-05-01'), ('2025-05-12','2025-05-13'),
                    ('2024-04-01','2025-06-01'), ('2025-05-13','2025-05-14')]:
     period = f">='{start}' AND SERVICE_AT<'{end}'"

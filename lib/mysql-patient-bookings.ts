@@ -4,17 +4,30 @@ import { callRuntimeProcedure } from "./mysql-client.ts";
 import { listMysqlPatientBookings } from "./mysql-patient-auth.ts";
 import { formatUtcMysqlDateTimeIso } from "./mysql-values.ts";
 import type { PatientVisit } from "./patient-store.ts";
-import type { SlotFilters } from "./booking-store.ts";
+import type { MysqlSlotFilters } from "./slot-filters.ts";
 
 type MysqlRow = Record<string, unknown>;
 
 export type MysqlPatientSlot = {
   slotId: string;
+  doctorId: string;
   doctorName: string;
   specialty: string | null;
   clinicName: string;
-  area: string;
+  area: string | null;
+  city: string | null;
+  consultationMode: "ONLINE" | "IN_PERSON";
+  locationType: "ONLINE" | "PRACTICE" | "BRANCH";
+  locationId: string | null;
+  street: string | null;
+  hospitalId: string | null;
+  hospitalName: string | null;
+  branchId: string | null;
+  branchName: string | null;
+  departmentName: string | null;
+  unitId: string | null;
   startsAt: string;
+  endsAt: string;
   consultationFeePKR: null;
 };
 
@@ -51,24 +64,48 @@ function nullableStringField(row: MysqlRow, name: string): string | null {
 }
 
 function mapMysqlSlot(row: MysqlRow): MysqlPatientSlot {
+  const consultationMode = stringField(row, "consultationMode");
+  const locationType = stringField(row, "locationType");
+  if (consultationMode !== "ONLINE" && consultationMode !== "IN_PERSON") {
+    throw new Error("MySQL scheduling response has an invalid consultationMode.");
+  }
+  if (locationType !== "ONLINE" && locationType !== "PRACTICE" && locationType !== "BRANCH") {
+    throw new Error("MySQL scheduling response has an invalid locationType.");
+  }
+  const city = nullableStringField(row, "city");
   return {
     slotId: stringField(row, "slotId"),
+    doctorId: stringField(row, "doctorId"),
     doctorName: stringField(row, "doctorName"),
     specialty: nullableStringField(row, "specialty"),
-    clinicName: stringField(row, "clinicName"),
-    area: stringField(row, "area"),
+    clinicName: stringField(row, "locationName"),
+    area: city,
+    city,
+    consultationMode,
+    locationType,
+    locationId: nullableStringField(row, "locationId"),
+    street: nullableStringField(row, "street"),
+    hospitalId: nullableStringField(row, "hospitalId"),
+    hospitalName: nullableStringField(row, "hospitalName"),
+    branchId: nullableStringField(row, "branchId"),
+    branchName: nullableStringField(row, "branchName"),
+    departmentName: nullableStringField(row, "departmentName"),
+    unitId: nullableStringField(row, "unitId"),
     startsAt: formatUtcMysqlDateTimeIso(stringField(row, "startsAt")),
+    endsAt: formatUtcMysqlDateTimeIso(stringField(row, "endsAt")),
     consultationFeePKR: null
   };
 }
 
-export async function listMysqlPatientSlots(filters: SlotFilters): Promise<MysqlSlotSearch> {
+export async function listMysqlPatientSlots(filters: MysqlSlotFilters): Promise<MysqlSlotSearch> {
   const resultSets = await callRuntimeProcedure("patient", "app_patient_open_slots", [
-    "Lahore",
+    filters.city ?? null,
     filters.date ?? null,
     filters.after ? `${filters.after}:00` : null,
     filters.doctorName ?? null,
-    filters.specialty ?? null
+    filters.specialty ?? null,
+    filters.mode,
+    filters.locationId ?? null
   ]);
   const rows = resultSets[0] ?? [];
   return {

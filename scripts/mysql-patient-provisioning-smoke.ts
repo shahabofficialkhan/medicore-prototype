@@ -18,14 +18,14 @@ if (
   throw new Error("Provisioning smoke requires its disposable-schema confirmation and fictional test login.");
 }
 
-const password = randomBytes(32).toString("base64url");
+const password = process.env.SWCARE_PROVISIONING_SMOKE_PASSWORD ?? randomBytes(32).toString("base64url");
 const credentialProof = await createPasswordProof(password);
 try {
   const identity = {
     login,
     credentialProof,
-    givenName: "Fictional",
-    familyName: "Provisioning QA",
+    givenName: process.env.SWCARE_PROVISIONING_SMOKE_GIVEN_NAME ?? "Fictional",
+    familyName: process.env.SWCARE_PROVISIONING_SMOKE_FAMILY_NAME ?? "Provisioning QA",
     birthDate: "2000-02-29"
   };
   const created = await provisionDemoPatient(identity);

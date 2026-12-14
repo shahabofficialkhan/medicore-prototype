@@ -7,6 +7,7 @@ import { GET as getSlots } from "../app/api/slots/route.ts";
 
 const database = process.env.SWCARE_MYSQL_DATABASE ?? "";
 const socket = process.env.SWCARE_MYSQL_SOCKET ?? "";
+const validSandboxSocket = /^(?:\/private)?\/tmp\/swcare\.[A-Za-z0-9]+\/mysql\.sock$/.test(socket);
 const credentials = [
   [process.env.SWCARE_AUTH_SMOKE_LOGIN, process.env.SWCARE_AUTH_SMOKE_PASSWORD],
   [process.env.SWCARE_AUTH_SMOKE_LOGIN_2, process.env.SWCARE_AUTH_SMOKE_PASSWORD_2]
@@ -16,7 +17,7 @@ if (
   process.env.SWCARE_DB_DRIVER !== "mysql"
   || process.env.SWCARE_BOOKING_SMOKE_DISPOSABLE !== "I_UNDERSTAND"
   || !/^qa[a-f0-9]{32}$/i.test(database)
-  || !/^\/tmp\/swcare\.[A-Za-z0-9]+\/mysql\.sock$/.test(socket)
+  || !validSandboxSocket
   || credentials.some(([login, password]) => !login || !password)
 ) {
   throw new Error("Use a fresh private qa<uuid> MySQL sandbox, explicit disposable confirmation, and two privately provisioned fictional patient logins.");

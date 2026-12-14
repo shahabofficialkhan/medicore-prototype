@@ -8,14 +8,11 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const mysqlSelected = process.env.SWCARE_DB_DRIVER === "mysql";
   const { searchParams } = new URL(request.url);
-  const validation = mysqlSelected
-    ? validateMysqlSlotFilters(searchParams)
-    : validateSlotFilters(searchParams);
-  if (!validation.ok) {
-    return Response.json({ error: { code: "INVALID_INPUT", message: validation.error } }, { status: 400 });
-  }
-
   if (mysqlSelected) {
+    const validation = validateMysqlSlotFilters(searchParams);
+    if (!validation.ok) {
+      return Response.json({ error: { code: "INVALID_INPUT", message: validation.error } }, { status: 400 });
+    }
     try {
       const result = await listMysqlPatientSlots(validation.filters);
       return Response.json(
@@ -29,6 +26,11 @@ export async function GET(request: Request) {
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
+  }
+
+  const validation = validateSlotFilters(searchParams);
+  if (!validation.ok) {
+    return Response.json({ error: { code: "INVALID_INPUT", message: validation.error } }, { status: 400 });
   }
 
   const unavailable = requireSqliteDriver();

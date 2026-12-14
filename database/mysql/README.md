@@ -1,6 +1,6 @@
 # SWCare academic MySQL database
 
-The running product still uses SQLite. This directory is an isolated fictional database implementation of the [frozen logical schema](../../docs/dbms/03-logical/SWCare_Relational_Schema.md). Start with the [relation sheets](relations.md), [column map](mapping.csv), [candidate keys](../../docs/dbms/04-dependencies/02_Key_Closures.csv) and [recorded run](evidence.txt).
+SQLite remains the default local demo. Explicit MySQL mode now supports authenticated patient sign-in, live doctor/hospital discovery, availability search and transactional patient booking through restricted server-side procedures. This directory is the isolated fictional MySQL implementation of the [frozen logical schema](../../docs/dbms/03-logical/SWCare_Relational_Schema.md); the web application never connects directly from the browser, and MySQL mode never falls back to SQLite. Staff authentication and doctor, reception, and hospital dashboards are not yet integrated. Start with the [relation sheets](relations.md), [column map](mapping.csv), [candidate keys](../../docs/dbms/04-dependencies/02_Key_Closures.csv) and [recorded run](evidence.txt).
 
 [QA lab and permission contract](qa/README.md) · [University submission](../../docs/reviews/SWCare-University-Submission.md) · [Workbench walkthrough](../../docs/reviews/SWCare-Workbench-Demo.md)
 

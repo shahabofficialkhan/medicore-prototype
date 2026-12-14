@@ -8,10 +8,13 @@ import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
   slotId: string;
+  doctorId?: string;
   doctorName: string;
   specialty: string | null;
   clinicName: string;
   area: string | null;
+  consultationMode?: "ONLINE" | "IN_PERSON";
+  locationId?: string | null;
   startsAt: string;
   consultationFeePKR: number | string | null;
 };
@@ -24,6 +27,9 @@ type Filters = {
   after: string;
   specialty: string;
   doctorName: string;
+  mode?: string;
+  locationId?: string;
+  locationLabel?: string;
 };
 
 type BookingAttempt = {
@@ -50,7 +56,7 @@ class ApiError extends Error {
 }
 
 const initialFilters: Filters = { area: "johar-town", date: "", after: "", specialty: "", doctorName: "" };
-const mysqlInitialFilters: Filters = { area: "lahore", date: "", after: "", specialty: "", doctorName: "" };
+const mysqlInitialFilters: Filters = { area: "Lahore", date: "", after: "", specialty: "", doctorName: "", mode: "IN_PERSON", locationId: "" };
 const confirmationKey = "medicore-demo-confirmation";
 const appointmentsKey = "swcare-demo-appointments";
 const demoAttemptKey = "medicore-demo-booking-attempt";
@@ -73,6 +79,11 @@ const timeFormatter = new Intl.DateTimeFormat("en-PK", {
 function formatSlotTime(startsAt: string) {
   const date = new Date(startsAt);
   return `${dateFormatter.format(date)}, ${timeFormatter.format(date)} PKT`;
+}
+
+function formatSlotLocation(slot: Pick<Slot, "clinicName" | "area" | "consultationMode">) {
+  if (slot.consultationMode === "ONLINE") return "Online consultation";
+  return [slot.clinicName, slot.area].filter(Boolean).join(" · ") || "Location not recorded";
 }
 
 function formatConsultationFee(fee: number | string | null): string {
@@ -203,16 +214,17 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     const savedSearch = mysqlMode ? null : readSession<Filters>(searchKey);
     if (presetFilters && Object.keys(presetFilters).length) {
       const safePreset: Partial<Filters> = {};
-      if (!mysqlMode) {
-        for (const name of ["area", "date", "after", "specialty", "doctorName"] as const) {
-          if (typeof presetFilters[name] === "string") safePreset[name] = presetFilters[name];
-        }
+      const presetNames = mysqlMode
+        ? ["area", "date", "after", "specialty", "doctorName", "mode", "locationId", "locationLabel"] as const
+        : ["area", "date", "after", "specialty", "doctorName"] as const;
+      for (const name of presetNames) {
+        if (typeof presetFilters[name] === "string") safePreset[name] = presetFilters[name];
       }
       const seeded = { ...defaultFilters, ...safePreset };
       lastSearch.current = seeded;
       setFilters(seeded);
       if (!mysqlMode) writeSession(searchKey, seeded);
-      if (!mysqlMode && (presetSlotId || seeded.doctorName)) {
+      if ((!mysqlMode && (presetSlotId || seeded.doctorName)) || (mysqlMode && (seeded.doctorName || seeded.specialty || seeded.locationId))) {
         void fetchSlots(seeded).catch(() => setNotice("That selected time is unavailable now. Search again for current options."));
       }
     } else if (savedSearch) {
@@ -233,14 +245,22 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
 
   async function fetchSlots(searchFilters: Filters): Promise<Slot[]> {
     const savedSearch = mysqlMode
-      ? { ...searchFilters, area: "lahore" }
+      ? searchFilters
       : { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
     const query = new URLSearchParams();
-    for (const [name, value] of Object.entries(savedSearch)) {
-      if (name === "area" && mysqlMode) continue;
-      if (value.trim()) query.set(name, value.trim());
+    if (mysqlMode) {
+      query.set("mode", savedSearch.mode === "ONLINE" ? "ONLINE" : "IN_PERSON");
+      if (savedSearch.mode !== "ONLINE" && savedSearch.area.trim()) query.set("city", savedSearch.area.trim());
+      if (savedSearch.mode !== "ONLINE" && savedSearch.locationId?.trim()) query.set("locationId", savedSearch.locationId.trim());
+      for (const name of ["date", "after", "doctorName", "specialty"] as const) {
+        const value = savedSearch[name];
+        if (value.trim()) query.set(name, value.trim());
+      }
+    } else {
+      for (const [name, value] of Object.entries(savedSearch)) {
+        if (value.trim()) query.set(name, value.trim());
+      }
     }
-    if (mysqlMode) query.set("city", "Lahore");
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[]; truncated?: boolean }>(response);
     setSlots(data.slots);
@@ -267,7 +287,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     setSelectedSlot(null);
     setReviewing(false);
     try {
-      await fetchSlots(mysqlMode ? { ...searchFilters, area: "lahore" } : searchFilters);
+      await fetchSlots(searchFilters);
     } catch (error) {
       setNotice(error instanceof ApiError ? error.message : "Search is temporarily unavailable. Try again.");
     } finally {
@@ -456,9 +476,9 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
         requestId: crypto.randomUUID(),
         searchFilters: {
           ...currentSearch,
-          area: mysqlMode ? "lahore" : canonicalAreaId(currentSearch.area) ?? defaultFilters.area
+          area: mysqlMode ? currentSearch.area : canonicalAreaId(currentSearch.area) ?? defaultFilters.area
         },
-        area: mysqlMode ? "lahore" : canonicalAreaId(currentSearch.area),
+        area: mysqlMode ? currentSearch.area : canonicalAreaId(currentSearch.area),
         doctorName: selectedSlotForAttempt?.doctorName,
         startsAt: selectedSlotForAttempt?.startsAt,
         clinicName: selectedSlotForAttempt?.clinicName,
@@ -539,7 +559,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
         const searchToRecover = {
           ...originalSearch,
           area: mysqlMode
-            ? "lahore"
+            ? originalSearch.area
             : canonicalAreaId(originalSearch.area) ?? canonicalAreaId(attempt.area) ?? defaultFilters.area
         };
         try {
@@ -688,12 +708,12 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
               <div className="appointment-drawer-content">
                 <span className="appointment-status">{receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</span>
                 <h3>{receiptBooking.doctorName}</h3>
-                <p>{receiptBooking.clinicName} · {receiptBooking.area ?? "Location not recorded"}</p>
+                <p>{formatSlotLocation(receiptBooking)}</p>
                 <p>{formatSlotTime(receiptBooking.startsAt)}</p>
                 <p>Patient · {receiptBooking.attendeeName || (mysqlMode ? patientProfile?.name : "Demo patient") || "Patient"}</p>
                 <p>Consultation fee · {formatConsultationFee(receiptBooking.consultationFeePKR)}</p>
                 <p>Reference · {receiptBooking.reference}</p>
-                <a className="drawer-directions" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>
+                {receiptBooking.consultationMode !== "ONLINE" && <a className="drawer-directions" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>}
               </div>
             ) : upcomingAppointments.length ? (
               <div className="appointment-drawer-content">
@@ -711,7 +731,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
             disabled={busy !== null}
             onClick={() => { setHomeExpanded(true); void searchManually(mysqlInitialFilters); }}
           >
-            Browse open appointments in Lahore
+            Browse open appointments
           </button>
         ) : (
           <form className="home-intake-form" onSubmit={(event) => { event.preventDefault(); setHomeExpanded(true); void runIntake(); }}>
@@ -778,7 +798,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
               <button className="chat-primary" type="submit">Continue</button>
             </form>}
           </>}
-          {selectedSlot && reviewing && <section className="chat-review" aria-labelledby="review-title"><h2 id="review-title">Review appointment</h2><p><strong>{selectedSlot.doctorName}</strong><br />{selectedSlot.clinicName} · {selectedSlot.area ?? "Location not recorded"}<br />{formatSlotTime(selectedSlot.startsAt)}<br />Consultation fee · {formatConsultationFee(selectedSlot.consultationFeePKR)}</p><hr /><p>Patient · {attendeeType === "myself" ? guest.name : attendeeName}<br />Contact · {guest.contact}</p><div><button className="chat-primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button type="button" onClick={() => setReviewing(false)}>Edit</button><button type="button" onClick={() => { setSelectedSlot(null); setChatDoctor(chatDoctor); setReviewing(false); }}>Change time</button></div></section>}
+          {selectedSlot && reviewing && <section className="chat-review" aria-labelledby="review-title"><h2 id="review-title">Review appointment</h2><p><strong>{selectedSlot.doctorName}</strong><br />{formatSlotLocation(selectedSlot)}<br />{formatSlotTime(selectedSlot.startsAt)}<br />Consultation fee · {formatConsultationFee(selectedSlot.consultationFeePKR)}</p><hr /><p>Patient · {attendeeType === "myself" ? guest.name : attendeeName}<br />Contact · {guest.contact}</p><div><button className="chat-primary" type="button" disabled={busy !== null} onClick={() => void confirmReviewedBooking()}>{busy === "book" ? "Saving…" : "Confirm booking"}</button><button type="button" onClick={() => setReviewing(false)}>Edit</button><button type="button" onClick={() => { setSelectedSlot(null); setChatDoctor(chatDoctor); setReviewing(false); }}>Change time</button></div></section>}
         </div>
         <form className="home-intake-form chat-composer" onSubmit={(event) => { event.preventDefault(); sendChat(); }}>
           <label className="sr-only" htmlFor="chat-prompt">Tell us what you want to find or book</label>
@@ -799,11 +819,34 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
           <div className="intake-section">
             <div className="intake-header">
               <strong>MySQL schedule search</strong>
-              <span className="ai-mode-badge">City-level · Lahore</span>
+              <span className="ai-mode-badge">
+                {filters.mode === "ONLINE" ? "Online · not city-filtered" : filters.area ? `In person · ${filters.area}` : "In person · all recorded cities"}
+              </span>
             </div>
-            <p>Neighborhoods and slot-specific fees are not stored in the approved schema. Specialty filters match titles actually recorded for each doctor.</p>
+              <p>Search uses actual recorded locations, modes and specialties. No neighborhood or pre-booking fee is inferred.</p>
             <form className="directory-filters" onSubmit={(event) => { event.preventDefault(); void searchManually(filters); }}>
-              <span className="time-zone">City · Lahore</span>
+                <label>Consultation mode
+                  <select
+                    value={filters.mode ?? "IN_PERSON"}
+                    onChange={(event) => {
+                      const mode = event.target.value;
+                      setFilters((previous) => ({
+                        ...previous,
+                        mode,
+                        area: mode === "ONLINE" ? "" : previous.area || "Lahore",
+                        locationId: mode === "ONLINE" ? "" : previous.locationId,
+                        locationLabel: mode === "ONLINE" ? "" : previous.locationLabel
+                      }));
+                    }}
+                  >
+                    <option value="IN_PERSON">In person</option>
+                    <option value="ONLINE">Online</option>
+                  </select>
+                </label>
+                {filters.mode !== "ONLINE" && (
+                  <label>City<input maxLength={255} value={filters.area} onChange={(event) => updateFilter("area", event.target.value)} /></label>
+                )}
+                {filters.locationId && <p className="time-zone">Selected location · {filters.locationLabel || "From doctor profile"}</p>}
               <label>Doctor name<input maxLength={255} value={filters.doctorName} onChange={(event) => updateFilter("doctorName", event.target.value)} /></label>
               <label>Recorded specialty<input maxLength={255} value={filters.specialty} onChange={(event) => updateFilter("specialty", event.target.value)} /></label>
               <label>Date<input type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} /></label>
@@ -965,7 +1008,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
 
         {receiptBooking && receiptOpen && <section className="confirmation receipt-panel" role="dialog" aria-labelledby="receipt-title">
           <div className="card-heading"><h3 id="receipt-title" ref={confirmationHeading} tabIndex={-1}>{mysqlMode ? "Appointment receipt" : "Demo appointment receipt"}</h3><button className="close-receipt" type="button" aria-label="Close appointment details" onClick={() => { setReceiptOpen(false); requestAnimationFrame(() => receiptTrigger.current?.focus()); }}>×</button></div>
-          <p><strong>{receiptBooking.doctorName}</strong> · {receiptBooking.clinicName}</p><p>{receiptBooking.area ?? "Location not recorded"}</p><p>{formatSlotTime(receiptBooking.startsAt)}</p><p>Status · {receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</p><p>Patient · {receiptBooking.attendeeName || (mysqlMode ? patientProfile?.name : "Demo patient") || "Patient"}</p><p>Consultation fee · {formatConsultationFee(receiptBooking.consultationFeePKR)}</p><p className="reference">Booking reference <strong>{receiptBooking.reference}</strong></p><a className="directions-link" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>
+          <p><strong>{receiptBooking.doctorName}</strong></p><p>{formatSlotLocation(receiptBooking)}</p><p>{formatSlotTime(receiptBooking.startsAt)}</p><p>Status · {receiptBooking.status === "confirmed" ? "Confirmed" : receiptBooking.status}</p><p>Patient · {receiptBooking.attendeeName || (mysqlMode ? patientProfile?.name : "Demo patient") || "Patient"}</p><p>Consultation fee · {formatConsultationFee(receiptBooking.consultationFeePKR)}</p><p className="reference">Booking reference <strong>{receiptBooking.reference}</strong></p>{receiptBooking.consultationMode !== "ONLINE" && <a className="directions-link" href={`https://maps.google.com/?q=${encodeURIComponent([receiptBooking.clinicName, receiptBooking.area].filter(Boolean).join(", "))}`} target="_blank" rel="noreferrer">Get directions</a>}
         </section>}
 
         {/* Unresolved booking attempt banner */}
@@ -1034,7 +1077,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
         ) : (
           <form className="guest-form" onSubmit={confirmGuest} aria-labelledby="guest-heading">
             <h3 id="guest-heading">{reviewing ? "Review appointment" : "Who is this for?"}</h3>
-            <p><strong>{selectedSlot.doctorName}</strong> · {selectedSlot.clinicName} · {formatSlotTime(selectedSlot.startsAt)}</p>
+            <p><strong>{selectedSlot.doctorName}</strong> · {formatSlotLocation(selectedSlot)} · {formatSlotTime(selectedSlot.startsAt)}</p>
             {!reviewing ? <>
               <div className="attendee-choice" role="group" aria-label="Appointment attendee"><button type="button" aria-pressed={attendeeType === "myself"} className={attendeeType === "myself" ? "choice-active" : "choice-button"} onClick={() => setAttendeeType("myself")}>Myself</button><button type="button" aria-pressed={attendeeType === "someone_else"} className={attendeeType === "someone_else" ? "choice-active" : "choice-button"} onClick={() => setAttendeeType("someone_else")}>Someone else</button></div>
               {attendeeType === "someone_else" && <div className="field"><label htmlFor="attendee-name">Attendee’s full name</label><input id="attendee-name" value={attendeeName} required disabled={busy !== null} onChange={(event) => setAttendeeName(event.target.value)} /></div>}
@@ -1063,12 +1106,12 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
             </p>
           )}
           {busy === null && slots === null && !notice && (
-            <p className="empty-state">{mysqlMode ? "Search the Lahore city schedule to see open appointments." : "Choose an area and search to see open appointments."}</p>
+            <p className="empty-state">{mysqlMode ? "Choose a consultation mode and search recorded open appointments." : "Choose an area and search to see open appointments."}</p>
           )}
           {/* Clear empty state telling user to change filters when no slots remain */}
           {busy === null && (slots?.length === 0 || conflictEmpty) && (
             <p className="empty-state">
-              {mysqlMode ? "No open appointments match your Lahore city search. Try changing the date, time, doctor or recorded specialty." : "No open appointments match your search. Try changing the area, date, time or specialty."}
+              {mysqlMode ? "No open appointments match these recorded filters. Try changing the city, mode, date, time, doctor or specialty." : "No open appointments match your search. Try changing the area, date, time or specialty."}
             </p>
           )}
         </div>
@@ -1105,7 +1148,8 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
                   <li className={`slot ${isUnresolvedSlot ? "slot-unresolved" : ""}`} key={slot.slotId}>
                     <div>
                       <h3>{slot.doctorName}</h3>
-                      <p>{listedSpecialties} · {slot.clinicName} · {slot.area ?? "Location not recorded"}</p>
+                      <p>{listedSpecialties} · {formatSlotLocation(slot)}</p>
+                      {slot.consultationMode && <p>Consultation mode · {slot.consultationMode === "ONLINE" ? "Online" : "In person"}</p>}
                       <p className="slot-time">
                         <time dateTime={slot.startsAt}>{formatSlotTime(slot.startsAt)}</time>
                       </p>

@@ -5,7 +5,7 @@ import { demoDirectoryEnabled } from "@/lib/directory-search";
 
 export const dynamic = "force-dynamic";
 
-export default async function PatientHome({ searchParams }: { searchParams: Promise<{ area?: string; doctorName?: string; specialty?: string; date?: string; after?: string; slotId?: string }> }) {
+export default async function PatientHome({ searchParams }: { searchParams: Promise<{ area?: string; city?: string; doctorName?: string; specialty?: string; date?: string; after?: string; mode?: string; locationId?: string; locationLabel?: string; slotId?: string }> }) {
   const params = await searchParams;
   const mysqlMode = process.env.SWCARE_DB_DRIVER === "mysql";
   const demoMode = demoDirectoryEnabled(process.env);
@@ -52,10 +52,23 @@ export default async function PatientHome({ searchParams }: { searchParams: Prom
       ) : mysqlMode ? (
         <>
           <p className="info-card">
-            Search recorded doctors and open appointments in the MySQL schedule. Live doctor and hospital
-            profiles are not available yet. Sign in with a patient account before confirming a booking.
+            Search recorded doctors, active hospitals and current open appointments. Sign in with a patient
+            account before confirming a booking; availability is rechecked transactionally when you book.
           </p>
-          <BookingPanel mysqlMode />
+          <BookingPanel
+            mysqlMode
+            presetFilters={{
+              area: params.city ?? params.area,
+              doctorName: params.doctorName,
+              specialty: params.specialty,
+              date: params.date,
+              after: params.after,
+              mode: params.mode,
+              locationId: params.locationId,
+              locationLabel: params.locationLabel
+            }}
+            presetSlotId={params.slotId}
+          />
         </>
       ) : (
         <p role="status" className="info-card">The configured database driver is unavailable. No demonstration fallback is enabled.</p>

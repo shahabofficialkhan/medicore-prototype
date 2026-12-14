@@ -19,6 +19,7 @@
     "db:mysql:booking-smoke": "node --conditions=react-server scripts/mysql-booking-smoke.ts",
     "db:mysql:patient-auth-smoke": "node --conditions=react-server scripts/mysql-patient-auth-smoke.ts",
     "db:mysql:patient-booking-smoke": "node --conditions=react-server scripts/mysql-patient-booking-smoke.ts",
+    "db:mysql:patient-directory-smoke": "node --conditions=react-server scripts/mysql-patient-directory-smoke.ts",
     "test:booking": "node --test tests/booking-store.test.ts",
     "test:intake": "node --test tests/intake.test.ts"
   },

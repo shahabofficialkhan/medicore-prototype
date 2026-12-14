@@ -93,21 +93,26 @@ test("validates exact UTC DATETIME text without converting its microseconds", ()
   }
 });
 
-test("validates MySQL city-level slot filters and bounded search text", () => {
+test("validates multi-city and online MySQL slot filters without SQLite area fallback", () => {
   const valid = validateMysqlSlotFilters(new URLSearchParams(
     "city=Lahore&date=2026-12-15&after=17%3A30&doctorName=Dr%20Saad&specialty=General%20medicine"
   ));
   assert.deepEqual(valid, {
     ok: true,
     filters: {
-      area: "lahore",
+      city: "Lahore",
       date: "2026-12-15",
       after: "17:30",
       doctorName: "Dr Saad",
-      specialty: "General medicine"
+      specialty: "General medicine",
+      mode: "IN_PERSON",
+      locationId: undefined
     }
   });
-  assert.equal(validateMysqlSlotFilters(new URLSearchParams("city=Johar%20Town")).ok, false);
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams("city=Karachi")).ok, true);
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams("mode=ONLINE")).ok, true);
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams("mode=ONLINE&city=Lahore")).ok, false);
+  assert.equal(validateMysqlSlotFilters(new URLSearchParams("area=johar-town")).ok, false);
   assert.equal(validateMysqlSlotFilters(new URLSearchParams(`city=Lahore&doctorName=${"x".repeat(256)}`)).ok, false);
 });
 

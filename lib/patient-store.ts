@@ -7,7 +7,7 @@ import { BookingStore } from "./booking-store.ts";
 
 const deriveKey = promisify(scrypt);
 export type PatientActor = { id: string; name: string; email: string | null; contact: string | null; dateOfBirth: string | null; sex: string | null };
-export type PatientVisit = { slotId: string; doctorName: string; specialty: string | null; clinicName: string; area: string | null; startsAt: string; reference: string; attendeeName: string; feePKR: number | string | null; status: string };
+export type PatientVisit = { slotId: string; doctorName: string; specialty: string | null; clinicName: string; area: string | null; consultationMode?: "ONLINE" | "IN_PERSON"; startsAt: string; reference: string; attendeeName: string; feePKR: number | string | null; status: string };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export class PatientStore {

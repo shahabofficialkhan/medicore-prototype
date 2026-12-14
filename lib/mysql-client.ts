@@ -4,7 +4,6 @@ import { createPool } from "mysql2/promise";
 import type { Pool, PoolConnection, ProcedureCallPacket, RowDataPacket } from "mysql2/promise";
 import { mysqlPoolRoles, readMysqlRuntimeConfig, type RuntimeDatabaseRole } from "./mysql-config.ts";
 import { readProcedureResultSets, type MysqlProcedureRow } from "./mysql-results.ts";
-import { requireUtcMysqlDateTime } from "./mysql-values.ts";
 
 const proceduresByRole = {
   patient: [
@@ -13,6 +12,8 @@ const proceduresByRole = {
     "app_patient_get_session",
     "app_patient_revoke_session",
     "app_patient_open_slots",
+    "app_patient_doctor_directory",
+    "app_patient_hospital_directory",
     "app_patient_bookings",
     "book_slot",
     "request_change",
@@ -29,24 +30,19 @@ type MysqlValue = string | number | bigint | Buffer | null;
 type PoolRegistry = Partial<Record<RuntimeDatabaseRole, Pool>>;
 
 export type OpenSlotFilters = {
-  doctorCode?: string;
-  setting?: { kind: "practice" | "placement"; code: string };
-  startsAtOrAfter?: string;
-  startsBefore?: string;
+  city?: string;
+  date?: string;
+  after?: string;
+  doctorName?: string;
+  specialty?: string;
+  mode?: "ONLINE" | "IN_PERSON";
+  locationCode?: string;
   limit?: number;
 };
 
 export type OpenSlotRecord = {
   SLOT_CODE: string;
   STARTS_AT: string;
-  ENDS_AT: string;
-  SESSION_CODE: string;
-  DOCTOR_CODE: string;
-  MODE: string;
-  PRACTICE_CODE: string | null;
-  PLACEMENT_CODE: string | null;
-  BRANCH_CODE: string | null;
-  SITE_TITLE: string | null;
 };
 
 const globalForMysql = globalThis as typeof globalThis & { swcareMysqlPools?: PoolRegistry };
@@ -139,44 +135,28 @@ export async function callRuntimeProcedure(
 }
 
 export async function listOpenSlots(filters: OpenSlotFilters = {}): Promise<OpenSlotRecord[]> {
-  const clauses: string[] = [];
-  const parameters: MysqlValue[] = [];
-
-  if (filters.doctorCode !== undefined) {
-    if (!filters.doctorCode || filters.doctorCode.length > 64) {
-      throw new Error("Doctor code must contain between 1 and 64 characters.");
-    }
-    clauses.push("DOCTOR_CODE = ?");
-    parameters.push(filters.doctorCode);
-  }
-  if (filters.setting) {
-    if (!filters.setting.code || filters.setting.code.length > 64) {
-      throw new Error("Setting code must contain between 1 and 64 characters.");
-    }
-    clauses.push(`${filters.setting.kind === "practice" ? "PRACTICE_CODE" : "PLACEMENT_CODE"} = ?`);
-    parameters.push(filters.setting.code);
-  }
-  if (filters.startsAtOrAfter !== undefined) {
-    clauses.push("STARTS_AT >= ?");
-    parameters.push(requireUtcMysqlDateTime(filters.startsAtOrAfter));
-  }
-  if (filters.startsBefore !== undefined) {
-    clauses.push("STARTS_AT < ?");
-    parameters.push(requireUtcMysqlDateTime(filters.startsBefore));
-  }
-
+  const mode = filters.mode ?? "IN_PERSON";
   const limit = filters.limit ?? 100;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Open-slot query limit must be an integer from 1 to 100.");
   }
-  parameters.push(limit);
-
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const statement = `SELECT SLOT_CODE, STARTS_AT, ENDS_AT, SESSION_CODE, DOCTOR_CODE, MODE, PRACTICE_CODE, PLACEMENT_CODE, BRANCH_CODE, SITE_TITLE FROM v_open_slot ${where} ORDER BY STARTS_AT, SLOT_CODE LIMIT ?`;
-
-  return withRuntimeConnection("patient", async (connection) => {
-    const [rows] = await connection.execute<(OpenSlotRecord & RowDataPacket)[]>(statement, parameters);
-    return rows;
+  if (mode === "ONLINE" && (filters.city !== undefined || filters.locationCode !== undefined)) {
+    throw new Error("Online open-slot search cannot include a city or location.");
+  }
+  const resultSets = await callRuntimeProcedure("patient", "app_patient_open_slots", [
+    filters.city ?? null,
+    filters.date ?? null,
+    filters.after ? `${filters.after}:00` : null,
+    filters.doctorName ?? null,
+    filters.specialty ?? null,
+    mode,
+    filters.locationCode ?? null
+  ]);
+  return (resultSets[0] ?? []).slice(0, limit).map((row) => {
+    if (typeof row.slotId !== "string" || typeof row.startsAt !== "string") {
+      throw new Error("MySQL open-slot response is missing its slot ID or start time.");
+    }
+    return { SLOT_CODE: row.slotId, STARTS_AT: row.startsAt };
   });
 }
 

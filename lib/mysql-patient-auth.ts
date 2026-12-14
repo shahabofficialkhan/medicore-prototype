@@ -116,6 +116,10 @@ export async function listMysqlPatientBookings(patientCode: string): Promise<Pat
   const resultSets = await callRuntimeProcedure("patient", "app_patient_bookings", [patientCode, patientCode]);
   return (resultSets[0] ?? []).map((row) => {
     const startsAt = stringField(row, "startsAt");
+    const consultationMode = stringField(row, "consultationMode");
+    if (consultationMode !== "ONLINE" && consultationMode !== "IN_PERSON") {
+      throw new Error("MySQL patient booking response has an invalid consultationMode.");
+    }
     const fee = nullableStringField(row, "feePKR");
     return {
       slotId: stringField(row, "slotId"),
@@ -123,6 +127,7 @@ export async function listMysqlPatientBookings(patientCode: string): Promise<Pat
       specialty: nullableStringField(row, "specialty"),
       clinicName: stringField(row, "clinicName"),
       area: nullableStringField(row, "area"),
+      consultationMode,
       startsAt: formatUtcMysqlDateTimeIso(startsAt),
       reference: stringField(row, "reference"),
       attendeeName: stringField(row, "attendeeName"),

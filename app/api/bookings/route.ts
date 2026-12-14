@@ -90,6 +90,7 @@ async function postMysqlBooking(request: Request, body: unknown): Promise<Respon
           specialty: booking.specialty,
           clinicName: booking.clinicName,
           area: booking.area,
+          consultationMode: booking.consultationMode,
           startsAt: booking.startsAt,
           status: booking.status,
           reference: booking.reference,
