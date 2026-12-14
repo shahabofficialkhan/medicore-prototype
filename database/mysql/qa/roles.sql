@@ -41,3 +41,9 @@ GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.add_hospital_preference TO 'PREFIX_TOKEN
 -- Intentionally no grants on record_receipt, helpers, raw clinical views or tables.
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.branch_beds TO 'PREFIX_TOKEN_desk';
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.hospital_overview TO 'PREFIX_TOKEN_admin';
+-- Apply after staff_support.sql.
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_staff_lookup_login TO 'PREFIX_TOKEN_doctor','PREFIX_TOKEN_desk','PREFIX_TOKEN_admin';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_staff_open_session TO 'PREFIX_TOKEN_doctor','PREFIX_TOKEN_desk','PREFIX_TOKEN_admin';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_staff_get_session TO 'PREFIX_TOKEN_doctor','PREFIX_TOKEN_desk','PREFIX_TOKEN_admin';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_staff_revoke_session TO 'PREFIX_TOKEN_doctor','PREFIX_TOKEN_desk','PREFIX_TOKEN_admin';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_staff_queue TO 'PREFIX_TOKEN_doctor','PREFIX_TOKEN_desk','PREFIX_TOKEN_admin';

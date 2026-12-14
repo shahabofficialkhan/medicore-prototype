@@ -20,9 +20,9 @@ const proceduresByRole = {
     "resolve_change",
     "released_visits"
   ],
-  doctor: ["publish_session", "block_doctor", "start_visit", "complete_visit", "issue_rx", "amend_note", "amend_visit", "doctor_summary"],
-  desk: ["branch_stays", "check_in", "admit_patient", "transfer_patient", "discharge_patient", "branch_beds"],
-  admin: ["add_hospital_preference", "hospital_overview"],
+  doctor: ["app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue", "publish_session", "block_doctor", "start_visit", "complete_visit", "issue_rx", "amend_note", "amend_visit", "doctor_summary"],
+  desk: ["app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue", "branch_stays", "check_in", "admit_patient", "transfer_patient", "discharge_patient", "branch_beds"],
+  admin: ["app_staff_lookup_login", "app_staff_open_session", "app_staff_get_session", "app_staff_revoke_session", "app_staff_queue", "add_hospital_preference", "hospital_overview"],
   patient_provisioner: ["app_patient_provision_demo"]
 } as const satisfies Record<RuntimeDatabaseRole, readonly string[]>;
 
