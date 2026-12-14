@@ -1,5 +1,47 @@
 # SWCare Copilot implementation progress
 
+## Phase 2 · Live MySQL patient discovery and booking checkpoint
+
+- **Branch:** `feature/swcare-final-application`
+- **Implementation commit:** `82dd5054389405fe2b734c908d46997224ce529d`.
+- **Application PR:** [#22 — draft application integration](https://github.com/shahabofficialkhan/medicore-prototype/pull/22). No merge or deployment occurred.
+- **Approved scope:** read-only patient doctor/hospital discovery and open-slot search using the approved procedure/permission proposal. No new logical relations were added; runtime access remains procedure-only.
+
+### Completed implementation
+
+- Added patient-only `EXECUTE` access to `app_patient_doctor_directory`, `app_patient_hospital_directory`, and the expanded `app_patient_open_slots`; removed direct patient access to `v_open_slot`. Directory results use actual eligible future sessions, published future slots, active organizations and approved affiliations. Contact details, qualification claims, clinical data, fees and ratings are not exposed.
+- Connected MySQL `GET /api/doctors`, `GET /api/hospitals`, and `GET /api/slots` to the restricted patient pool. Directories support recorded doctor/name/specialty/city/mode and hospital/branch/profile discovery. Availability supports actual cities, online/in-person modes, dates, doctor/specialty and practice/branch location filters. Online results omit physical addresses; unrecorded cities return no rows.
+- Kept transactional `book_slot` as the availability authority. Preserved signed-in patient ownership, scoped receipt retrieval, idempotent request replay and explicit MySQL failure responses without SQLite fallback.
+- Extended the disposable QA harness to provision two temporary fictional patient accounts and exercise the real directory and booking route handlers, including concurrent slot exclusion and same-reference replay. Test passwords are generated in process and not logged.
+- Updated the [API contract](../API_CONTRACT.md), [MySQL QA/local setup instructions](../../database/mysql/qa/README.md), and [database README](../../database/mysql/README.md).
+- Preserved the pre-existing unstaged [`app/globals.css`](../../app/globals.css) user change; it is not included in the implementation commit.
+
+### Changed files
+
+- Routes and discovery UI: [doctor API](../../app/api/doctors/route.ts), [hospital API](../../app/api/hospitals/route.ts), [slot API](../../app/api/slots/route.ts), [booking API](../../app/api/bookings/route.ts), patient booking panel, and doctor/hospital directory and profile pages.
+- MySQL procedures and grants: [application support SQL](../../database/mysql/qa/application_support.sql), [patient role](../../database/mysql/qa/roles.sql), and [restricted QA installer](../../database/mysql/qa/access.py).
+- Adapters, validation, and smoke tests: `lib/mysql-patient-directory.ts`, `lib/mysql-directory-filters.ts`, `lib/mysql-patient-bookings.ts`, `lib/slot-filters.ts`, and `scripts/mysql-patient-directory-smoke.ts`.
+- Documentation: [API contract](../API_CONTRACT.md), [QA setup](../../database/mysql/qa/README.md), and [database README](../../database/mysql/README.md).
+
+### Tests actually executed
+
+- `npm test` — **62/62 passed**.
+- `npm exec -- tsc --noEmit` — passed.
+- `npm run build` — passed with Next.js 16.4.6; `/api/doctors`, `/api/hospitals`, `/doctors`, `/hospitals`, profiles and patient routes compiled.
+- `git diff --check` — passed.
+- `python3 database/mysql/qa/access.py <private QA sandbox> <private restore sandbox>` — passed on two isolated disposable MySQL instances. Confirmed 28 core procedures, nine application procedures, seven views, 26 triggers and the unchanged 43 logical relations; existing restricted-role checks, directory privacy/scope, actual Lahore/online data, empty unrecorded-city results, fictional patient provisioning and duplicate rollback all passed.
+- The same run passed the MySQL directory route smoke and authenticated patient route smoke: city-level search, simultaneous slot exclusion, same-reference replay, status-only receipt, cross-patient denial, session-bound owner identity, fee/specialty fidelity, and persistent history. Volume reconciliation, report checks and separate-server restore also passed.
+- No browser E2E, responsive/accessibility audit, staff-auth test, public deployment or external MySQL infrastructure was exercised. The tested schedule contains actual Lahore records; no additional-city data was fabricated. The online availability route was exercised, but the concurrent booking smoke covers in-person Lahore slots.
+
+### Remaining work and blockers
+
+- Staff authentication and scoped role/hospital/branch/doctor sessions are not implemented. New staff database procedures or grants require a consolidated security proposal and approval.
+- Doctor, hospital-admin and receptionist dashboards remain unconnected to MySQL. OPD/IPD workflows and clinical authorization are not claimed.
+- Patient self-registration remains disabled; fictional account provisioning is an approved local-only CLI, not an HTTP endpoint.
+- No local production URL, public deployment, hosted MySQL, browser E2E or responsive evidence is claimed. No merge or deployment occurred.
+
+**Exact next action:** present one consolidated staff-authentication proposal covering doctor, hospital administrator and receptionist identity resolution, session lifecycle, scope checks, provisioning contracts, and restricted grants before adding staff database access.
+
 ## Phase 2 · Approved patient provisioning checkpoint
 
 - **Branch:** `feature/swcare-final-application`

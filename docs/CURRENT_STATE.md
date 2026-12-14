@@ -1,5 +1,17 @@
 # Current state
 
+## Latest · MySQL patient discovery and booking checkpoint
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22)
+
+Implementation commit `82dd5054389405fe2b734c908d46997224ce529d` adds live MySQL doctor/hospital directories and recorded online/in-person availability through restricted, patient-only procedures. MySQL pages now use actual future eligible sessions, active branches and approved affiliations; online results omit physical addresses and absent-city records remain empty. Authenticated patient booking still uses transactional `book_slot`, with patient-scoped receipts and replay protection. The frozen schema remains at 43 logical relations.
+
+Verification: `npm test` passed 62/62; TypeScript check, Next.js 16.4.6 production build and `git diff --check` passed. Restricted QA on two disposable MySQL instances passed the directory and booking route smokes, provisioning/duplicate rollback, concurrent slot rejection, same-reference replay, authorization denials, report reconciliation and separate restore. No browser E2E, responsive/accessibility audit, staff authentication, public deployment or external MySQL service was verified. The pre-existing unstaged `app/globals.css` edit remains preserved and excluded.
+
+Staff authentication and authenticated doctor/admin/reception dashboards remain unimplemented; OPD/IPD workflows are not claimed. Patient self-registration stays disabled. No merge or deployment occurred.
+
+**Next action** — present one consolidated staff-authentication proposal covering doctor, hospital administrator and receptionist identity resolution, session lifecycle, scope checks, provisioning contracts and restricted grants before adding staff database access.
+
 ## Phase 2 · Patient demo provisioning checkpoint
 
 [Progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Independent implementation PR #23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23)
