@@ -1,18 +1,38 @@
 import { requireSqliteDriver } from "../../../lib/database-mode.ts";
 import { getBookingStore } from "../../../lib/booking-store.ts";
-import { validateSlotFilters } from "../../../lib/slot-filters.ts";
+import { listMysqlPatientSlots } from "../../../lib/mysql-patient-bookings.ts";
+import { validateMysqlSlotFilters, validateSlotFilters } from "../../../lib/slot-filters.ts";
 
 export const runtime = "nodejs";
 
-export function GET(request: Request) {
-  const unavailable = requireSqliteDriver();
-  if (unavailable) return unavailable;
-
+export async function GET(request: Request) {
+  const mysqlSelected = process.env.SWCARE_DB_DRIVER === "mysql";
   const { searchParams } = new URL(request.url);
-  const validation = validateSlotFilters(searchParams);
+  const validation = mysqlSelected
+    ? validateMysqlSlotFilters(searchParams)
+    : validateSlotFilters(searchParams);
   if (!validation.ok) {
     return Response.json({ error: { code: "INVALID_INPUT", message: validation.error } }, { status: 400 });
   }
+
+  if (mysqlSelected) {
+    try {
+      const result = await listMysqlPatientSlots(validation.filters);
+      return Response.json(
+        result.truncated ? result : { slots: result.slots },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    } catch (error) {
+      console.error("MySQL patient slot search failed.", error);
+      return Response.json(
+        { error: { code: "SLOT_SEARCH_UNAVAILABLE", message: "Availability is temporarily unavailable. Try again." } },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+  }
+
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
 
   const slots = getBookingStore().listSlots(validation.filters);
   return Response.json({ slots });

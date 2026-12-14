@@ -7,8 +7,9 @@ SWCare is the current product name; MediCore remains the repository and legacy d
 | Route | Input | Success | Recoverable outcomes |
 |---|---|---|---|
 | `POST /api/intake` | `{ "message": "...", "areaPreference"?: "..." }` | `ready` with validated search filters, local/simulated by default | `clarify`, `handoff`, `manual_search`; opt-in OpenAI extraction falls back to Manual search for failures |
-| `GET /api/slots?area=...` | Required area, optional date/time, doctor and specialty filters | `{ "slots": [...] }`, ordered by PKT time; includes the server fee snapshot for display | `400 INVALID_INPUT`; valid no-match request returns an empty array |
-| `POST /api/bookings` | Slot, stable request ID, legacy patient ID, optional guest contact, optional attendee | `201` new save; `200` same-owner/same-request replay with saved receipt | `400 INVALID_INPUT`; `409 SLOT_UNAVAILABLE`; `409 REQUEST_ID_CONFLICT`; `404 BOOKING_NOT_FOUND` for status-only miss |
+| `GET /api/slots?area=...` | SQLite: required area, optional date/time, doctor and specialty filters | `{ "slots": [...] }`, ordered by PKT time; includes the server fee snapshot for display | `400 INVALID_INPUT`; valid no-match request returns an empty array |
+| `GET /api/slots?city=Lahore` | MySQL: fixed Lahore city, optional date/time, doctor and recorded-specialty filters | `{ "slots": [...] }` from open in-person MySQL slots; `consultationFeePKR` is `null` when the schema has no quoted fee | `400 INVALID_INPUT`; `503 SLOT_SEARCH_UNAVAILABLE`; valid no-match request returns an empty array |
+| `POST /api/bookings` | SQLite: slot, stable request ID, legacy patient ID, optional guest contact/attendee. MySQL: slot and stable request ID; requires a signed-in patient session | SQLite: `201` new save, `200` replay. MySQL: `200` saved booking or replay with scoped receipt | `400 INVALID_INPUT`; `401 UNAUTHORIZED`; `403 BOOKING_NOT_AUTHORIZED`; `409 SLOT_UNAVAILABLE` or `409 REQUEST_ID_CONFLICT`; `404 BOOKING_NOT_FOUND` for status-only miss; `503 BOOKING_UNAVAILABLE` |
 | `GET/POST /api/patient` | HttpOnly patient session; POST register/login/logout | Private profile/activity or session creation | `401` invalid credentials; `400` invalid registration; MySQL mode returns `503` for unprovisioned registration |
 
 Booking request example:
@@ -25,7 +26,9 @@ Booking request example:
 
 For signed-in patient requests, the server binds ownership to the HttpOnly account session and ignores a caller-supplied owner ID. Guest requests use a browser-session identifier stored with the pending attempt; the receipt details are held in that browser session. The same transaction reserves one slot and stores the reference, owner, attendee, confirmed fee, and booking source. Contact details never appear in the receipt response. Booking references alone do not provide an authenticated account’s booking history.
 
-The booking response contains `status`, `reference`, `slotId`, `doctorName`, `specialty`, `clinicName`, `area`, `startsAt` (PKT with `+05:00`), `attendeeName`, and `consultationFeePKR`. Historical booking rows are retained when provider workspace actions record visit outcomes. Replaying an existing request returns the existing reference and current visit status.
+The booking response contains `status`, `reference`, `slotId`, `doctorName`, `specialty`, `clinicName`, `area`, `startsAt`, `attendeeName`, and `consultationFeePKR`. SQLite returns `startsAt` in PKT with `+05:00`; MySQL returns UTC ISO text, which the UI displays in Pakistan time. Historical booking rows are retained when provider workspace actions record visit outcomes. Replaying an existing request returns the existing reference and current visit status.
+
+In explicit MySQL mode, patient search is limited to open, in-person slots in Lahore. It uses recorded doctor specialties and does not infer a neighborhood or quote a fee when none is stored. The `city` parameter is required; SQLite's `area` search is not used as a fallback. Booking binds both actor and patient to the authenticated patient session, passes no client-supplied fee, and retrieves the saved receipt only through that patient's authorized history. Reusing the same request ID and slot replays the saved receipt, including when a concurrent identical request reaches the slot-unavailable path after the first transaction commits. Cross-patient status-only lookup returns `404`.
 
 ## Provider and campus operations
 

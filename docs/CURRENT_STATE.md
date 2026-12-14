@@ -1,6 +1,18 @@
 # Current state
 
-## 14 December 2026 · MySQL patient authentication checkpoint
+## 14 December 2026 · MySQL patient booking checkpoint
+
+[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
+
+The authenticated patient vertical path now uses the restricted MySQL patient pool end to end: city-level Lahore open-slot search through `app_patient_open_slots`, reservation through `book_slot`, and patient-scoped saved receipt/history retrieval. Replayed request IDs return the committed receipt; the route reconciles a committed same-reference booking when a concurrent retry encounters `SLOT_UNAVAILABLE`. Booking ownership comes from the patient session; availability, specialty labels, locations, and any quoted fee come from the database. The restricted patient role receives procedure execution only; the schema remains at 43 logical relations.
+
+Verification on a fresh isolated MySQL 26.7.0 sandbox: the route smoke passed city search, one-winner concurrent slot exclusion, same-reference concurrent replay, status-only receipt, cross-patient denial, session-bound ownership, fee/specialty fidelity, and booking persistence after logout/sign-in. `npm test` passed 43/43; TypeScript and production build passed. A production-mode browser check at 320, 390, 768, and 1440 px found no horizontal overflow or clipped controls. Its search request intentionally returned 503 because that visual-only server had no MySQL credentials; the separate restricted-MySQL route smoke passed. No public deployment, external MySQL, or production infrastructure is claimed. The prior unstaged `app/globals.css` edit remains preserved and excluded.
+
+MySQL patient enrollment is still disabled, and MySQL AI intake is not connected; the manual search path remains usable. Doctor, desk, hospital/admin workflows remain unintegrated. Implementation checkpoint `31ffd4d` is in draft PR #22. No merge or deployment has occurred.
+
+**Next action** — implement a reviewed, narrowly scoped provisioning path for fictional patient demo credentials before enabling the authenticated flow for demo users.
+
+## 14 December 2026 · MySQL patient authentication checkpoint (previous milestone)
 
 [Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
 
@@ -10,7 +22,7 @@ Verification: 41/41 tests, TypeScript check and production build passed. Fresh M
 
 MySQL registration remains disabled and seeded credential sentinels remain invalid. MySQL slot discovery and application booking/receipt routes are still disabled; doctor, desk, administrator and hospital workflows remain on their previous fail-closed boundary. No local production URL, public deployment or external MySQL infrastructure is claimed.
 
-**Next action** — map the public open-slot directory safely, then connect authenticated patient slot discovery, `book_slot`, and authorized receipt/history replay as one tested vertical workflow.
+This authentication work was verified and is now extended by the patient booking checkpoint above.
 
 ## 14 December 2026 · QA review branch
 

@@ -54,3 +54,23 @@ export function validateSlotFilters(searchParams: URLSearchParams): FilterValida
     }
   };
 }
+
+export function validateMysqlSlotFilters(searchParams: URLSearchParams): FilterValidation {
+  const city = searchParams.get("city")?.trim().toLocaleLowerCase();
+  if (city !== "lahore") {
+    return { ok: false, error: "MySQL slot search is available for the Lahore city area only." };
+  }
+
+  const compatibleParams = new URLSearchParams(searchParams);
+  compatibleParams.delete("city");
+  compatibleParams.set("area", "lahore");
+  const validation = validateSlotFilters(compatibleParams);
+  if (!validation.ok) return validation;
+
+  for (const name of ["doctorName", "specialty"] as const) {
+    if ((validation.filters[name]?.length ?? 0) > 255) {
+      return { ok: false, error: `${name} must be 255 characters or fewer.` };
+    }
+  }
+  return validation;
+}
