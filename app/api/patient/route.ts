@@ -1,14 +1,21 @@
+import { requireSqliteDriver } from "../../../lib/database-mode.ts";
 import { getPatientStore } from "../../../lib/patient-store.ts";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   const store = getPatientStore(); const actor = store.actorFromRequest(request);
   if (!actor) return Response.json({ signedIn: false }, { headers: { "Cache-Control": "no-store" } });
   return Response.json({ signedIn: true, profile: actor, visits: store.visits(actor.id) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   let body: Record<string, unknown>;
   try { body = await request.json() as Record<string, unknown>; }
   catch { return Response.json({ error: { code: "INVALID_INPUT", message: "A JSON body is required." } }, { status: 400 }); }

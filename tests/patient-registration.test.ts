@@ -6,6 +6,8 @@ import test from "node:test";
 import { POST } from "../app/api/patient/route.ts";
 import { getPatientStore } from "../lib/patient-store.ts";
 
+process.env.SWCARE_DB_DRIVER = "sqlite";
+
 test("patient registration rejects blank contact and accepts a nonblank contact", async () => {
   const directory = mkdtempSync(join(tmpdir(), "swcare-registration-"));
   const previousPath = process.env.MEDICORE_DATABASE_PATH;

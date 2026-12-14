@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function HospitalProfile({ params }: { params: Promise<{ slug: string }> }) {
+  if (process.env.SWCARE_DB_DRIVER !== "sqlite" || process.env.NODE_ENV === "production") notFound();
+
   const { slug } = await params; if (slug !== "demo-community") notFound();
   const roster = getWorkspaceStore().publicRoster().flatMap((item) => {
     const doctor = demoProviders.find((candidate) => demoDoctorName(candidate) === item.doctorName);

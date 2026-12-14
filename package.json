@@ -13,13 +13,17 @@
     "test": "node --test tests/*.test.ts",
     "demo:seed": "node scripts/seed-demo.ts",
     "demo:reset": "node scripts/seed-demo.ts --reset",
+    "db:mysql:check": "node --conditions=react-server scripts/mysql-check.ts",
+    "db:mysql:booking-smoke": "node --conditions=react-server scripts/mysql-booking-smoke.ts",
     "test:booking": "node --test tests/booking-store.test.ts",
     "test:intake": "node --test tests/intake.test.ts"
   },
   "dependencies": {
+    "mysql2": "^3.26.6",
     "next": "16.4.6",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@types/node": "24.12.0",

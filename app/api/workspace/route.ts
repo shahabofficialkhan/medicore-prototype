@@ -1,8 +1,12 @@
+import { requireSqliteDriver } from "../../../lib/database-mode.ts";
 import { actorForRole, getWorkspaceStore, type WorkspaceRole } from "@/lib/workspace-store";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   const store = getWorkspaceStore();
   const actor = store.actorFromRequest(request);
   if (!actor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Choose a demo workspace role to continue." } }, { status: 401 });
@@ -13,6 +17,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   let body: Record<string, unknown>;
   try { body = await request.json() as Record<string, unknown>; }
   catch { return Response.json({ error: { code: "INVALID_INPUT", message: "A JSON body is required." } }, { status: 400 }); }

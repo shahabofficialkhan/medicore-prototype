@@ -1,3 +1,4 @@
+import { requireSqliteDriver } from "../../../lib/database-mode.ts";
 import { type BookingRequest, getBookingStore } from "../../../lib/booking-store.ts";
 import { getPatientStore } from "../../../lib/patient-store.ts";
 
@@ -25,6 +26,9 @@ function isContact(value: string) {
 }
 
 export async function POST(request: Request) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   let body: unknown;
   try {
     body = await request.json();
