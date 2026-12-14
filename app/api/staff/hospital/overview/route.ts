@@ -1,0 +1,4 @@
+import {requireStaff,staffError} from '../../../../../lib/mysql-staff-auth.ts';
+import {callRuntimeProcedure} from '../../../../../lib/mysql-client.ts';
+export const runtime='nodejs';
+export async function GET(request:Request){const actor=await requireStaff(request,'admin');if(!actor?.hospitalCode)return staffError('FORBIDDEN',403);const date=new URL(request.url).searchParams.get('date');if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))return staffError('INVALID_INPUT',422);const t=new Date(date+'T00:00:00+05:00');if(Number.isNaN(t.getTime()))return staffError('INVALID_INPUT',422);const format=(d:Date)=>d.toISOString().slice(0,19).replace('T',' ');const rows=await callRuntimeProcedure('admin','hospital_overview',[actor.personCode,actor.hospitalCode,format(t),format(new Date(t.getTime()+86400000))]);return Response.json(rows[0]?.[0]??{});}
