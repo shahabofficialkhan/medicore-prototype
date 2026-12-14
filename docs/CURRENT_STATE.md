@@ -1,5 +1,15 @@
 # Current state
 
+## 14 December 2026 · Application integration checkpoint
+
+[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
+
+Branch `feature/swcare-final-application` is based on pinned QA commit `3e11ff22602fd150262cf9cf17cd1910ad937fe5`. Implementation checkpoint `8d0c0a51e425d76734689fb121f33d3da269fc67` adds a server-only MySQL adapter foundation with patient, doctor, desk and admin pools, private-socket-only configuration, strict UTC sessions, lossless value handling and stored-procedure result draining. A fresh isolated MySQL 26.7.0 schema verified all four pools and a restricted `book_slot` commit/replay/denial smoke. These fixture-ID calls do not verify end-user authentication. SQLite-backed application routes now fail closed when the driver is absent or MySQL is selected, and SQLite APIs are disabled in production.
+
+The application still does not authenticate against MySQL or serve its patient/doctor/hospital workflows from MySQL. No application-level booking, deployment or external access is claimed. The original uncommitted `app/globals.css` change is preserved and was not included in the checkpoint.
+
+**Next action** — implement and review a narrowly scoped MySQL account authentication/session mechanism, then connect the patient slot, booking and receipt routes to it before enabling any MySQL-backed application path.
+
 ## 14 December 2026 · QA review branch
 
 [QA report](reviews/SWCare-Final-Quality-Assurance.md) · [Submission](reviews/SWCare-University-Submission.md) · [Frontend audit](reviews/SWCare-Frontend-Design-Audit.md)
