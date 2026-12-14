@@ -1,5 +1,13 @@
 # Current state
 
+## 14 December 2026 · MySQL course database
+
+The [database handoff](reviews/SWCare-Final-Database-Handoff.md) documents checkpoint `ec5400f` on `feature/swcare-final-database` and its isolated fictional MySQL 26.7.0 run. The 43-relation schema, procedures, reports, concurrency tests and recovery checks ran locally. The application still uses SQLite. Application migration, deployment and production access controls remain outstanding.
+
+**Next action** — Antigravity should verify one authenticated booking and receipt lookup through a restricted server-side MySQL adapter.
+
+## Earlier application snapshot
+
 **Snapshot:** 22 November 2026 PKT. **Local SWCare prototype milestone:** branch `feat/swcare-complete-prototype`, implementation commit `e87e2b71b7be50d9f7125436c25d7f6e994f581c`; no PR or deployment was requested.
 
 - Patient flow update in the current uncommitted worktree: the compact Patient home now follows the documented chat-first flow (composer → focused clarification → provider choice → live slot choice → attendee → review → atomic save → restored home and Appointments drawer). The provider entry now establishes its demo workspace session before navigation, avoiding the previous unauthenticated workspace error. The former patient manual-search UI was removed. `npm run build` and `npm test` passed (31/31); a visual browser rehearsal could not be completed because the local server was not reachable from the sandbox after launch.

@@ -262,6 +262,33 @@ check("no duplicate live claims", """SELECT COUNT(*) FROM (SELECT SLOT_CODE FROM
  WHERE OUTCOME='CONFIRMED' GROUP BY SLOT_CODE HAVING COUNT(*)>1) conflicts""", "0")
 
 
+# Simulate the appointment clock in this connection only. No server-wide clock change.
+query("CALL book_slot('ENDTOEND','MAIN-5','P01','P01','75.00')")
+query("""INSERT INTO SESSION SELECT 'OTHER',STARTS_AT,ENDS_AT,'ONLINE',SLOT_DURATION,
+ DOCTOR_CODE,'PR1',NULL FROM SESSION WHERE SESSION_CODE='CAMPUS';
+ INSERT INTO SLOT SELECT 'OVERLAP',STARTS_AT,ENDS_AT,'OTHER' FROM SLOT WHERE SLOT_CODE='MAIN-5'""")
+reject("C19 distinct overlapping slot", "CALL book_slot('BAD','OVERLAP','P02','P02',NULL)", "SLOT_UNAVAILABLE")
+check("book through branch arrival to private completion", """
+ SET time_zone='+00:00';
+ SET @clock=(SELECT UNIX_TIMESTAMP(STARTS_AT) FROM SLOT WHERE SLOT_CODE='MAIN-5');
+ SET timestamp=@clock;
+ CALL check_in('ENDTOEND','R01');
+ CALL start_visit('ENDVISIT','ENDTOEND','D01','example');
+ CALL complete_visit('ENDVISIT','D01','demo plan');
+ SELECT a.PATIENT_CODE,a.OUTCOME,c.RELEASE_STATE,c.TREATING_DOCTOR_CODE
+ FROM CONSULTATION c JOIN APPOINTMENT a USING(BOOKING_REFERENCE) WHERE VISIT_CODE='ENDVISIT'""",
+ "P01\tCOMPLETED\tPRIVATE\tD01")
+check("C32 C38 range end excluded", "CALL doctor_summary('D01','2025-05-11 19:00','2025-05-12 04:00')",
+      "0\t0\t0\tNULL\n0\n0\tNULL")
+reject("C06 blank line rolls back header", """CALL issue_rx('BAD','V1','D01',
+ JSON_ARRAY(JSON_OBJECT('medicine','demo','dose',' ','frequency','demo','duration','demo')))""", "C06 blank")
+check("no partial prescription", "SELECT COUNT(*) FROM PRESCRIPTION WHERE PRESCRIPTION_CODE='BAD'", "0")
+check("all 31 checks enforced", """SELECT COUNT(*) FROM information_schema.table_constraints
+ WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'""", "31")
+check("7 conditional or nullable unique indexes", """SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.statistics
+ WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND LEFT(INDEX_NAME,3)='ux_'""", "7")
+
+
 def fingerprint(schema):
     digest = hashlib.sha256()
     for table in tables:

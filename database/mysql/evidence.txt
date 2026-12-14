@@ -91,6 +91,13 @@ PASS C37 cross patient rejected C08
 PASS C07 expired rejected C07
 PASS C23 refusal
 PASS no duplicate live claims
+PASS C19 distinct overlapping slot rejected SLOT_UNAVAILABLE
+PASS book through branch arrival to private completion
+PASS C32 C38 range end excluded
+PASS C06 blank line rolls back header rejected C06 blank
+PASS no partial prescription
+PASS all 31 checks enforced
+PASS 7 conditional or nullable unique indexes
 PASS C39 private server restart, all 43 tables
 PASS restored triggers 26
 PASS restored routines 21
