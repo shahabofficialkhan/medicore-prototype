@@ -289,6 +289,24 @@ check("7 conditional or nullable unique indexes", """SELECT COUNT(DISTINCT INDEX
  WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND LEFT(INDEX_NAME,3)='ux_'""", "7")
 
 
+# Competing decisions must preserve one terminal outcome and one notification.
+query("CALL book_slot('RACE','PRIVATE-1','P01','P01',NULL); CALL request_change('DEC','RACE','P01','CANCEL','test',NULL)")
+race("C23 one final response", "`CHANGE` WHERE REQUEST_CODE='DEC'",
+     ["CALL resolve_change('DEC','P01',1,NULL,NULL)"] * 2, "Invalid change state")
+check("one cancellation notice", "SELECT COUNT(*) FROM NOTICE WHERE BOOKING_REFERENCE='RACE' AND EVENT_KIND='CANCEL'", "1")
+reject("C29 unrelated clinician", "CALL amend_note('X','V2','D02','reason','COMPLAINT','demo')", "C29 unavailable")
+reject("C29 whitespace", "CALL amend_note('X','V2','D01',CHAR(9),'COMPLAINT','demo')", "C29 incomplete")
+query("CALL amend_note('NOTE','V2','D01','reason','OBSERVATIONS','new finding')")
+check("C29 amendment hides prior release", "CALL released_visits('P02','P02')", "")
+check("C29 prior state", "SELECT JSON_UNQUOTE(JSON_EXTRACT(PRIOR_VERSION,'$.release')) FROM CONSULTATION_AMENDMENT WHERE AMENDMENT_CODE='NOTE'", "RELEASED")
+reject("C06 tab only direction", """CALL issue_rx('BAD','V1','D01',
+ JSON_ARRAY(JSON_OBJECT('medicine','demo','dose',CHAR(9),'frequency','demo','duration','demo')))""", "C06 blank")
+query("UPDATE BRANCH SET STATE='INACTIVE' WHERE BRANCH_CODE='B01'")
+check("deactivation hides slots", "SELECT COUNT(*) FROM v_open_slot WHERE BRANCH_CODE='B01'", "0")
+check("retains history", "SELECT COUNT(*) FROM v_stay_history WHERE STAY_REFERENCE='STAY1'", "3")
+query("UPDATE BRANCH SET STATE='ACTIVE' WHERE BRANCH_CODE='B01'")
+
+
 def fingerprint(schema):
     digest = hashlib.sha256()
     for table in tables:
