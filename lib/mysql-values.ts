@@ -30,3 +30,7 @@ export function requireUtcMysqlDateTime(value: string): string {
 
   return value;
 }
+
+export function formatUtcMysqlDateTimeIso(value: string): string {
+  return `${requireUtcMysqlDateTime(value).replace(" ", "T")}Z`;
+}

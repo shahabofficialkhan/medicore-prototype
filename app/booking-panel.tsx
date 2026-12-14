@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { demoAreas, findDemoPractice } from "@/lib/demo-catalog";
+import { confirmedReceipt } from "@/lib/directory-search";
 import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
@@ -162,11 +163,11 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
 
     const savedSearch = readSession<Filters>(searchKey);
     if (presetFilters && Object.keys(presetFilters).length) {
-      const seeded = { ...initialFilters, ...presetFilters };
+      const seeded = { ...initialFilters, ...Object.fromEntries(Object.entries(presetFilters).filter(([key, value]) => key in initialFilters && typeof value === "string")) };
       lastSearch.current = seeded;
       setFilters(seeded);
       writeSession(searchKey, seeded);
-      if (presetSlotId) {
+      if (presetSlotId || seeded.doctorName) {
         void fetchSlots(seeded).catch(() => setNotice("That selected time is unavailable now. Search again for current options."));
       }
     } else if (savedSearch) {
@@ -189,7 +190,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     const savedSearch = { ...searchFilters, area: canonicalAreaId(searchFilters.area) ?? searchFilters.area };
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(savedSearch)) {
-      if (value.trim()) query.set(name, value.trim());
+      if (typeof value === "string" && value.trim()) query.set(name, value.trim());
     }
     const response = await fetch(`/api/slots?${query}`, { cache: "no-store" });
     const data = await readResponse<{ slots: Slot[] }>(response);
@@ -198,6 +199,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     if (presetSelectionPending.current && presetSlotId) {
       const chosen = data.slots.find((slot) => slot.slotId === presetSlotId);
       if (chosen) { setSelectedSlot(chosen); setReviewing(false); setAttendeeType("myself"); setAttendeeName(""); setGuest({ name: "", contact: "" }); }
+      if (!chosen) setNotice("That selected time is no longer available. Choose another time.");
       presetSelectionPending.current = false;
     }
     lastSearch.current = savedSearch;
@@ -214,6 +216,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
     });
     setAppointmentsListOpen(false);
     setReceiptBooking(saved);
+    setReceiptOpen(true);
     setSelectedSlot(null);
     setGuest({ name: "", contact: "" });
     setAttendeeName(""); setAttendeeType("myself"); setReviewing(false); setIntakeMessage(""); setIntakeResult(null);
@@ -377,7 +380,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
       });
 
       const saved = await readResponse<Booking>(response);
-      if (!saved.status || !saved.reference) {
+      if (!confirmedReceipt(saved)) {
         throw new Error("Unexpected booking response");
       }
 
@@ -662,8 +665,15 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
       {compact && <button className="booking-close" type="button" onClick={() => { setHomeExpanded(false); setAppointmentsListOpen(false); setReceiptOpen(false); }}>Close</button>}
       <section className="panel search-panel" aria-labelledby="search-heading">
         <h2 id="search-heading">Find an appointment</h2>
-        <p className="flow-label">Describe when and where you need an appointment, or search with filters.</p>
-        {/* Natural Language AI Intake Section */}
+        <p className="flow-label">Choose an area, doctor and date to find available appointments.</p>
+        <form className="account-form" onSubmit={event=>{event.preventDefault(); setSelectedSlot(null); setReviewing(false); setSlots(null); lastSearch.current = {...filters}; void retryLastSearch();}}>
+          <label>Area<select value={filters.area} onChange={e=>updateFilter("area",e.target.value)}>{demoAreas.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
+          <label>Doctor name<input value={filters.doctorName} onChange={e=>updateFilter("doctorName",e.target.value)}/></label>
+          <label>Date<input type="date" value={filters.date} onChange={e=>updateFilter("date",e.target.value)}/></label>
+          <label>After (Pakistan time)<input type="time" value={filters.after} onChange={e=>updateFilter("after",e.target.value)}/></label>
+          <button className="primary" disabled={busy!==null}>Search available times</button>
+        </form>
+        <details><summary>Optional rule-based scheduling assistant</summary>
         <div className="intake-section">
           <div className="intake-header">
             <label htmlFor="intake-prompt">
@@ -800,7 +810,7 @@ export function BookingPanel({ compact = false, presetFilters, presetSlotId }: {
               <p>{intakeResult.message}</p>
             </div>
           )}
-        </div>
+        </div></details>
 
       </section>
 

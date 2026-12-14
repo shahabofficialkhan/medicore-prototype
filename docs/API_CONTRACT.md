@@ -9,7 +9,7 @@ SWCare is the current product name; MediCore remains the repository and legacy d
 | `POST /api/intake` | `{ "message": "...", "areaPreference"?: "..." }` | `ready` with validated search filters, local/simulated by default | `clarify`, `handoff`, `manual_search`; opt-in OpenAI extraction falls back to Manual search for failures |
 | `GET /api/slots?area=...` | Required area, optional date/time, doctor and specialty filters | `{ "slots": [...] }`, ordered by PKT time; includes the server fee snapshot for display | `400 INVALID_INPUT`; valid no-match request returns an empty array |
 | `POST /api/bookings` | Slot, stable request ID, legacy patient ID, optional guest contact, optional attendee | `201` new save; `200` same-owner/same-request replay with saved receipt | `400 INVALID_INPUT`; `409 SLOT_UNAVAILABLE`; `409 REQUEST_ID_CONFLICT`; `404 BOOKING_NOT_FOUND` for status-only miss |
-| `GET/POST /api/patient` | HttpOnly patient session; POST register/login/logout | Private profile/activity or session creation | `401` invalid credentials; `400` invalid registration |
+| `GET/POST /api/patient` | HttpOnly patient session; POST register/login/logout | Private profile/activity or session creation | `401` invalid credentials; `400` invalid registration; MySQL mode returns `503` for unprovisioned registration |
 
 Booking request example:
 
@@ -38,7 +38,7 @@ The booking response contains `status`, `reference`, `slotId`, `doctorName`, `sp
 | `POST /api/workspace` `{action:"publish_slots",date,start,end,duration}` | Independent doctor only | Validates the range/overlap and publishes slots to the shared schedule |
 | `POST /api/workspace` `{action:"add_walkin",patientLabel,department,doctorName}` | Main-campus reception or administrator | Creates a fictional outpatient walk-in without a reservation |
 
-Workspace sessions are opaque random tokens, hashed in SQLite, and returned as HttpOnly, SameSite=Lax cookies. Server handlers do not trust a role in the URL or client payload. The workspace role selector is intentionally open for prototype review, so this is not production authentication. Real credential verification, hospital identity, deployment security hardening, and actual campus onboarding are separate work.
+In SQLite mode, patient and workspace sessions are stored as token hashes in the local demo database. In MySQL mode, patient login compares the exact case-sensitive account login against a fixed-profile Argon2id proof returned only by the restricted patient procedure. The eight-hour HttpOnly, SameSite=Lax session stores only a SHA-256 token digest in the adapter-owned `APP_PATIENT_SESSION` table, outside the 43 logical business relations. Every session read rechecks active patient purpose; logout deletes the stored token, and disabled accounts no longer resolve. MySQL patient enrollment is intentionally unavailable until a scoped provisioning path exists. Patient booking activity is scoped to the signed-in patient and excludes clinical records. Workspace demo role selection remains SQLite-only and is not production authentication.
 
 ## Shared records and invariants
 

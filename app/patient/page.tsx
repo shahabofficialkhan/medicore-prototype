@@ -1,24 +1,14 @@
 import Link from "next/link";
 import { BookingPanel } from "../booking-panel";
-
+import { demoAreas, demoSpecialties } from "@/lib/demo-catalog";
+import { demoDirectoryEnabled } from "@/lib/directory-search";
+export const dynamic = "force-dynamic";
 export default async function PatientHome({ searchParams }: { searchParams: Promise<{ area?: string; doctorName?: string; specialty?: string; date?: string; after?: string; slotId?: string }> }) {
   const params = await searchParams;
-  return (
-    <main className="shell sw-shell patient-choice-shell">
-      <header className="patient-choice-header">
-        <Link className="brand" href="/"><span className="brand-mark" aria-hidden="true">+</span> SWCare</Link>
-      </header>
-      <section className="patient-choice-grid" aria-label="Browse care options">
-        <Link className="patient-choice-card" href="/doctors">
-          <span aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="4"><path d="M25 12a14 14 0 1 0 14 0" /><path d="M25 12v9m14-9v9M32 40v7a9 9 0 0 0 18 0v-4" /><circle cx="54" cy="38" r="7" /></svg></span>
-          <strong>Doctors</strong>
-        </Link>
-        <Link className="patient-choice-card" href="/hospitals">
-          <span aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.5"><path d="M14 54V25h13V12h10v13h13v29M8 54h48M22 34h2m-2 9h2m16-9h2m-2 9h2M29 54V43h6v11m-3-35v7m-4-3h8" /></svg></span>
-          <strong>Hospitals</strong>
-        </Link>
-      </section>
-      <BookingPanel compact presetFilters={params} presetSlotId={params.slotId} />
-    </main>
-  );
+  const demo = demoDirectoryEnabled(process.env);
+  return <main className="shell sw-shell">
+    <header className="site-header"><Link className="brand" href="/"><span className="brand-mark" aria-hidden="true">+</span> SWCare</Link><nav className="patient-nav" aria-label="Patient navigation" style={{flexWrap:"wrap"}}><Link href="/doctors">Find a Doctor</Link><Link href="/hospitals">Find a Hospital</Link><Link href={demo ? "/patient#appointments" : "/patient/profile"}>My Appointments</Link><Link href="/patient/profile">Patient Profile</Link></nav></header>
+    <h1>Find the right care</h1><p className="intro">Search by doctor, specialty or area and choose an appointment.</p>
+    {demo ? <><p className="demo-label">Fictional local demonstration · in-person visits</p><form className="directory-filters" action="/doctors"><label>Doctor name<input name="doctorName" placeholder="Search doctors" /></label><label>Area<select name="area"><option value="">All areas</option>{demoAreas.map(a=><option key={a.id} value={a.id}>{a.label}</option>)}</select></label><button className="primary">Find a Doctor</button></form><section className="info-card"><h2>Browse by Specialty</h2><div className="actions" style={{flexWrap:"wrap"}}>{demoSpecialties.map(s=><Link key={s.id} className="secondary-link" href={`/doctors?specialty=${s.id}`}>{s.label}</Link>)}</div><Link href="/hospitals">Find a Hospital</Link></section><div id="appointments"><BookingPanel presetFilters={params} presetSlotId={params.slotId}/></div></> : <p role="status" className="info-card">Live directory and appointment booking are not integrated with MySQL yet. No fictional records are shown. Use Patient Profile to access your account and booking history.</p>}
+  </main>;
 }

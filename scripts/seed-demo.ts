@@ -19,6 +19,7 @@ try {
   const patient = await patients.register({ name: "Ayesha Demo", email: "patient.demo@example.test", contact: "03000000000", dateOfBirth: "1990-01-01", sex: "female", password: "SWCare-Demo-Patient-2026!" })
     ?? await patients.authenticate("patient.demo@example.test", "SWCare-Demo-Patient-2026!");
   if (!patient) throw new Error("The fictional demo patient account could not be initialized.");
+  if (!patient.contact) throw new Error("The fictional demo patient has no contact phone.");
   const campusSlots = bookings.listSlots({ area: "johar-town", doctorName: "Saad" });
   const slot = campusSlots[0];
   if (!slot) throw new Error("No open Demo Community Hospital appointment was available to seed.");

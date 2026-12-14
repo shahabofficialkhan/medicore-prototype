@@ -1,14 +1,16 @@
 # Current state
 
-## 14 December 2026 · Application integration checkpoint
+## 14 December 2026 · MySQL patient authentication checkpoint
 
-[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
+[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
 
-Branch `feature/swcare-final-application` is based on pinned QA commit `3e11ff22602fd150262cf9cf17cd1910ad937fe5`. Implementation checkpoint `8d0c0a51e425d76734689fb121f33d3da269fc67` adds a server-only MySQL adapter foundation with patient, doctor, desk and admin pools, private-socket-only configuration, strict UTC sessions, lossless value handling and stored-procedure result draining. A fresh isolated MySQL 26.7.0 schema verified all four pools and a restricted `book_slot` commit/replay/denial smoke. These fixture-ID calls do not verify end-user authentication. SQLite-backed application routes now fail closed when the driver is absent or MySQL is selected, and SQLite APIs are disabled in production.
+Branch `feature/swcare-final-application` is based on pinned QA commit `3e11ff22602fd150262cf9cf17cd1910ad937fe5`. Adapter foundation `8d0c0a51e425d76734689fb121f33d3da269fc67` and patient auth checkpoint `7a16e9d23ee92448ec141e9c41b3962696795949` provide four restricted MySQL pools and a MySQL-backed patient login/session/profile-history path. The app-owned `APP_PATIENT_SESSION` table and five definer routines are outside the 43 logical business relations; runtime users receive routine execution, not direct table or credential reads. Login uses the exact case-sensitive account login and fixed Argon2id proof; only token digests are persisted, sessions expire after eight hours, and logout/account deactivation blocks later resolution.
 
-The application still does not authenticate against MySQL or serve its patient/doctor/hospital workflows from MySQL. No application-level booking, deployment or external access is claimed. The original uncommitted `app/globals.css` change is preserved and was not included in the checkpoint.
+Verification: 41/41 tests, TypeScript check and production build passed. Fresh MySQL 26.7.0 QA and restore sandboxes passed restricted-role checks, unchanged logical relation count, session revocation/inactive-account denial, and cross-server routine restore. An app-route smoke verified unknown/wrong login denial, successful temporary fictional login, profile/history access and logout revocation. Sandboxes and temporary credentials were removed. The original unstaged `app/globals.css` change is preserved and excluded.
 
-**Next action** — implement and review a narrowly scoped MySQL account authentication/session mechanism, then connect the patient slot, booking and receipt routes to it before enabling any MySQL-backed application path.
+MySQL registration remains disabled and seeded credential sentinels remain invalid. MySQL slot discovery and application booking/receipt routes are still disabled; doctor, desk, administrator and hospital workflows remain on their previous fail-closed boundary. No local production URL, public deployment or external MySQL infrastructure is claimed.
+
+**Next action** — map the public open-slot directory safely, then connect authenticated patient slot discovery, `book_slot`, and authorized receipt/history replay as one tested vertical workflow.
 
 ## 14 December 2026 · QA review branch
 

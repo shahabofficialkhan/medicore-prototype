@@ -7,7 +7,17 @@ import { readProcedureResultSets, type MysqlProcedureRow } from "./mysql-results
 import { requireUtcMysqlDateTime } from "./mysql-values.ts";
 
 const proceduresByRole = {
-  patient: ["book_slot", "request_change", "resolve_change", "released_visits"],
+  patient: [
+    "app_patient_lookup_login",
+    "app_patient_open_session",
+    "app_patient_get_session",
+    "app_patient_revoke_session",
+    "app_patient_bookings",
+    "book_slot",
+    "request_change",
+    "resolve_change",
+    "released_visits"
+  ],
   doctor: ["publish_session", "block_doctor", "start_visit", "complete_visit", "issue_rx", "amend_note", "amend_visit", "doctor_summary"],
   desk: ["branch_stays", "check_in", "admit_patient", "transfer_patient", "discharge_patient", "branch_beds"],
   admin: ["add_hospital_preference", "hospital_overview"]

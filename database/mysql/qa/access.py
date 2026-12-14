@@ -1,5 +1,6 @@
 """Run only in a newly initialized disposable sandbox. No grants to existing users."""
 from pathlib import Path
+import hashlib
 import os
 import re
 import secrets
@@ -49,10 +50,23 @@ for i in range(1, 7):
     if i in (2, 3, 4, 6):
         source = source.replace('CREATE ', f"CREATE DEFINER='{prefix}_owner'@'%' ")
     run(source)
+app_support = (qa / 'application_support.sql').read_text()
+app_support = app_support.replace('SCHEMA_TOKEN', db).replace('PREFIX_TOKEN', prefix)
+app_support = app_support.replace(
+    'CREATE PROCEDURE ',
+    f"CREATE DEFINER='{prefix}_owner'@'%' PROCEDURE ",
+)
+run(app_support)
 run((qa / 'roles.sql').read_text().replace('SCHEMA_TOKEN', db).replace('PREFIX_TOKEN', prefix))
 expect('locked role accounts', run(f"SELECT COUNT(*) FROM mysql.user WHERE LEFT(User,15)='{prefix}' AND account_locked='Y'"), '6')
-expect('locked definer procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
- WHERE routine_schema=DATABASE() AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
+expect('locked definer core procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
+ WHERE routine_schema=DATABASE() AND routine_name NOT LIKE 'app_patient_%'
+   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
+expect('locked definer application procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
+ WHERE routine_schema=DATABASE() AND routine_name LIKE 'app_patient_%'
+   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '5')
+expect('logical business relation inventory unchanged', run("""SELECT COUNT(*) FROM information_schema.tables
+ WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name<>'APP_PATIENT_SESSION'"""), '43')
 
 for obj, total in [('trigger', '26'), ('view', '7')]:
     scope = 'table' if obj == 'view' else obj
@@ -77,6 +91,25 @@ for role, (success, forbidden) in actions.items():
             client = ['mysql', '--defaults-file=' + f.name, *opts, '-u' + user]
             run(success, client)
             if role == 'patient':
+                login = run("CALL app_patient_lookup_login('Sana.demo')", client)
+                expect('exact active patient login lookup', login.splitlines()[0].split('\t')[0], 'AC1')
+                expect('login lookup preserves case', run("CALL app_patient_lookup_login('SANA.DEMO')", client), '')
+                token_hash = hashlib.sha256(bytes.fromhex(secrets.token_hex(32))).hexdigest()
+                session_call = f"UNHEX('{token_hash}')"
+                opened = run(f"CALL app_patient_open_session('AC1',{session_call})", client)
+                expect('patient session opened', opened.splitlines()[0].split('\t')[0], 'P01')
+                expect('patient session resolves', run(f"CALL app_patient_get_session({session_call})", client).splitlines()[0].split('\t')[0], 'P01')
+                run("CALL app_patient_bookings('P01','P01')", client)
+                run("CALL app_patient_bookings('P01','P02')", client, failure='C07 C08')
+                run(f"CALL app_patient_revoke_session({session_call})", client)
+                expect('patient logout revokes session', run(f"CALL app_patient_get_session({session_call})", client), '')
+                revoked_hash = hashlib.sha256(bytes.fromhex(secrets.token_hex(32))).hexdigest()
+                revoked_call = f"UNHEX('{revoked_hash}')"
+                run(f"CALL app_patient_open_session('AC1',{revoked_call})", client)
+                run("UPDATE ACCOUNT SET ACCOUNT_STATE='INACTIVE' WHERE ACCOUNT_CODE='AC1'")
+                expect('inactive account session denied', run(f"CALL app_patient_get_session({revoked_call})", client), '')
+                run(f"CALL app_patient_revoke_session({revoked_call})", client)
+                run("UPDATE ACCOUNT SET ACCOUNT_STATE='ACTIVE' WHERE ACCOUNT_CODE='AC1'")
                 run("CALL request_change('QA-R','QA-BK','P01','MOVE','demo','MAIN-2')", client)
                 run("CALL resolve_change('QA-R','P01',1,'MAIN-2','QA-REPLACED')", client)
                 run('SELECT SLOT_CODE FROM v_open_slot LIMIT 1', client)
@@ -107,15 +140,19 @@ for role, (success, forbidden) in actions.items():
                 run("CALL add_hospital_preference('R01','H01','X','No')", client, failure='C10')
                 run("CALL add_hospital_preference('A01','H01','QA3','Rollback')", client, failure='1062')
                 expect('settings audit atomic', run("SELECT COUNT(*) FROM HOSPITAL_PREFERENCE WHERE PREFERENCE='Rollback'"), '0')
-            for sql, code in [
+            denied_calls = [
                 (forbidden, '1370'), ("CALL require_actor('P01','PATIENT')", '1370'),
                 ("CALL record_receipt('X','BK1','1','CASH')", '1370'),
                 ("SELECT CREDENTIAL_PROOF FROM ACCOUNT", '1142'),
+                ("SELECT * FROM APP_PATIENT_SESSION", '1142'),
                 ("UPDATE PERSON SET GIVEN_NAME='QA' WHERE PERSON_CODE='P01'", '1142'),
                 ("CREATE TABLE unauthorized(x INT)", '1142'),
-            ]:
+            ]
+            if role != 'patient':
+                denied_calls.append(("CALL app_patient_get_session(UNHEX(REPEAT('00',32)))", '1370'))
+            for sql, code in denied_calls:
                 run(sql, client, failure=code)
-            print('PASS', role, 'allowed workflow and six denied operations')
+            print('PASS', role, 'allowed workflow and', len(denied_calls), 'denied operations')
     finally:
         run('DROP USER ' + principal)
 
@@ -166,11 +203,13 @@ if len(sys.argv) == 3:
     run(f"GRANT SELECT ON {db}.* TO '{prefix}_owner'", other)
     run(dump, other)
     run(grants, other)
+    run(f"GRANT INSERT, DELETE ON {db}.APP_PATIENT_SESSION TO '{prefix}_owner'", other)
     for label, sql in [
         ('booking references', 'SELECT BOOKING_REFERENCE FROM APPOINTMENT ORDER BY BOOKING_REFERENCE'),
         ('patients', 'SELECT COUNT(*) FROM PATIENT'),
         ('admissions', 'SELECT COUNT(*) FROM ADMISSION'),
         ('occupied beds', 'SELECT WARD_CODE,BED_NUMBER,STAY_REFERENCE FROM OCCUPANCY WHERE EXITED_AT IS NULL ORDER BY WARD_CODE,BED_NUMBER'),
         ('branch history', "CALL branch_stays('R01','B01','P01')"),
+        ('patient session procedure', "CALL app_patient_get_session(UNHEX(REPEAT('00',32)))"),
     ]:
         expect('separate restore ' + label, run(sql, other), run(sql))
