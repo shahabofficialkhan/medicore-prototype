@@ -1,6 +1,14 @@
 # Current state
 
-## 14 December 2026 · MySQL course database
+## 14 December 2026 · QA review branch
+
+[QA report](reviews/SWCare-Final-Quality-Assurance.md) · [Submission](reviews/SWCare-University-Submission.md) · [Frontend audit](reviews/SWCare-Frontend-Design-Audit.md)
+
+Checkpoints d82c41d and ab507b5 add restricted execution tests, scoped reporting, audited settings, amendment coverage and independent restore verification on MySQL 26.7.0. The reviewed frontend still uses SQLite. MySQL 9.7 received a static review only.
+
+**Next action** — verify an authenticated server-side booking through branch check-in and private completion on a fresh restricted QA installation.
+
+## 14 December 2026 · Earlier MySQL course database
 
 The [database handoff](reviews/SWCare-Final-Database-Handoff.md) documents checkpoint `ec5400f` on `feature/swcare-final-database` and its isolated fictional MySQL 26.7.0 run. The 43-relation schema, procedures, reports, concurrency tests and recovery checks ran locally. The application still uses SQLite. Application migration, deployment and production access controls remain outstanding.
 

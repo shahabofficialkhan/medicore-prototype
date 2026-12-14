@@ -2,6 +2,8 @@
 
 The running product still uses SQLite. This directory is an isolated fictional database implementation of the [frozen logical schema](../../docs/dbms/03-logical/SWCare_Relational_Schema.md). Start with the [relation sheets](relations.md), [column map](mapping.csv), [candidate keys](../../docs/dbms/04-dependencies/02_Key_Closures.csv) and [recorded run](evidence.txt).
 
+[QA lab and permission contract](qa/README.md) · [University submission](../../docs/reviews/SWCare-University-Submission.md) · [Workbench walkthrough](../../docs/reviews/SWCare-Workbench-Demo.md)
+
 ## Run on a Mac
 
 Use an installed MySQL server and matching command-line utilities, Python 3.10+ and Node 24.22 with crypto.argon2Sync. From this directory run the following in a terminal.
