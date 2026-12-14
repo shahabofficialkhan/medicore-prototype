@@ -1,3 +1,11 @@
-import {requireStaff,staffError} from '../../../../lib/mysql-staff-auth.ts';
-export const runtime='nodejs';
-export async function GET(request:Request){const actor=await requireStaff(request);return actor?Response.json(actor,{headers:{'Cache-Control':'no-store'}}):staffError('UNAUTHORIZED',401);}
+import { requireStaff, toPublicStaffActor } from "../../../../lib/mysql-staff-auth.ts";
+
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  const auth = await requireStaff(request);
+  if (!auth.ok) return auth.response;
+  return Response.json(toPublicStaffActor(auth.actor), {
+    headers: { "Cache-Control": "no-store" }
+  });
+}
