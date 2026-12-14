@@ -1,0 +1,105 @@
+PASS Argon2id synthetic match and mismatch, encoded bytes 97
+26.7.0	16384	2	ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+PASS 01_schema.sql
+PASS 02_integrity.sql
+PASS 03_scheduling.sql
+PASS 04_care.sql
+PASS 05_seed.sql
+PASS 06_reports.sql
+PASS 07_queries.sql
+PASS 249 ordered logical attributes, 203 required, 46 nullable, exact types and collations
+PASS 53 keys and 72 FK components in 71 groups
+PASS 43 dynamic InnoDB tables
+Seed rows by T01-T43 7 6 3 1 1 1 2 2 3 2 2 1 1 1 1 2 1 2 2 2 5 1 1 1 5 14 4 1 1 1 1 1 1 1 2 1 1 1 1 3 3 6 5
+PASS C32 C38 separate daily quotes / first completion / receipts
+PASS C01 PK rejected 1062
+PASS C02 FK rejected 1452
+PASS C02 referenced parent rejected 1451
+PASS C03 login collision rejected 1062
+PASS D3 edge space rejected 3819
+PASS C05 missing rejected 1048
+PASS C09 dates rejected 3819
+PASS C11 duty rejected C11
+PASS C12 rejected C12
+PASS C13 rejected C13
+PASS C14 placement rejected C14
+PASS C15 XOR rejected 3819
+PASS C16 mismatch rejected C16
+PASS C17 zero length rejected 3819
+PASS C06 draft / blocked
+PASS C18 exact midnight
+PASS C18 rounding rejected C18
+PASS C18 overlap rejected C18
+PASS C07 no grant rejected C07
+PASS C10 no account rejected C10
+PASS C19 blocked rejected SLOT_UNAVAILABLE
+PASS H6 precision rejected Expected unsigned
+PASS C07 C08 book only / replay
+PASS C25 future rejected C25
+PASS C08 booking does not grant management rejected C08
+PASS C08 booking does not grant reading rejected C08
+PASS C37 private visit hidden
+PASS C10 dependent rejected C10
+PASS C22 reused reference rejected C22
+PASS C41 not offered rejected C41
+PASS C23 repeat rejected Invalid change state
+PASS C21 C24 C41 accepted
+PASS C20 lost offer rejected SLOT_UNAVAILABLE
+PASS C23 rollback
+PASS C19 historical reuse
+PASS C31 zero receipt rejected C31
+PASS C31 zero quote rejected C31
+PASS C26 no arrival rejected C26
+PASS C25 waiting
+PASS C26 wrong doctor rejected C26
+PASS C38 started
+PASS C27 chronology rejected 3819
+PASS C28 private OPD / unchanged admissions
+PASS C06 empty RX rejected C06
+PASS C29 child rollback rejected C29 finding
+PASS C29 previous retained
+PASS C29 append only rejected history
+PASS C30 second current rejected 1062
+PASS C40 repeated version rejected 1062
+PASS C30 preserve result rejected C30 preserve
+PASS C37 proof absent from views
+PASS C33 branch rejected C33
+PASS C34 fraction rejected C34
+PASS C35 same bed rejected C35
+PASS C36 occupied rejected C34 occupancy overlap
+PASS C36 all occupancy rows identical after rejected transfers
+PASS C10 wrong duty rejected C10 duty
+PASS C34 historical rejected C34 occupancy
+PASS C36 admission rollback
+PASS two waiters C19 C20 one rejected SLOT_UNAVAILABLE
+PASS one live claim
+PASS two waiters C31 one rejected C31
+PASS serialized receipts
+PASS two waiters C36 one rejected C34
+PASS one destination, loser in old bed
+PASS C35 discharged
+PASS two waiters C29 both committed
+PASS serial snapshots
+PASS C29 >2 MiB rejected unsafe snapshot
+PASS no truncation
+PASS D2 D3 exact IDs and full login index
+PASS D3 blank login rejected 3819
+PASS C24 final without actor rejected 3819
+PASS C04 repeated replacement rejected ux_replacement
+PASS C25 remote without checkin
+PASS C37 cross patient rejected C08
+PASS C07 expired rejected C07
+PASS C23 refusal
+PASS no duplicate live claims
+PASS C19 distinct overlapping slot rejected SLOT_UNAVAILABLE
+PASS book through branch arrival to private completion
+PASS C32 C38 range end excluded
+PASS C06 blank line rolls back header rejected C06 blank
+PASS no partial prescription
+PASS all 31 checks enforced
+PASS 7 conditional or nullable unique indexes
+PASS C39 private server restart, all 43 tables
+PASS restored triggers 26
+PASS restored routines 21
+PASS restored views 7
+PASS C39 new-schema restore, identical 43 counts and content digest

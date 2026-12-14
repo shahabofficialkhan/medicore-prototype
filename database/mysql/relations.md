@@ -1,4 +1,4 @@
-# SWCare · Column mapping for review
+# SWCare · Physical column mapping
 
 See [domain decisions](README.md) for units, limits and comparison assumptions. Each FK component points to its corresponding target column.
 
@@ -6,7 +6,7 @@ See [domain decisions](README.md) for units, limits and comparison assumptions. 
 
 Primary key (PERSON_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PERSON_CODE | VARCHAR(64) | No | Identifier | — |
 | GIVEN_NAME | VARCHAR(255) | No | Label | — |
@@ -21,7 +21,7 @@ Primary key (PERSON_CODE)
 
 Primary key (ACCOUNT_CODE) · Alternate (LOGIN)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | ACCOUNT_CODE | VARCHAR(64) | No | Identifier | — |
 | LOGIN | VARCHAR(320) | No | Login | — |
@@ -34,7 +34,7 @@ Primary key (ACCOUNT_CODE) · Alternate (LOGIN)
 
 Primary key (PERSON_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PERSON_CODE | VARCHAR(64) | No | Identifier | F02 PERSON.PERSON_CODE |
 | BIRTH_DATE | DATE | No | Birth | — |
@@ -44,7 +44,7 @@ Primary key (PERSON_CODE)
 
 Primary key (GRANT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | GRANT_CODE | VARCHAR(64) | No | Identifier | — |
 | RELATIONSHIP | VARCHAR(100) | No | Category | — |
@@ -62,7 +62,7 @@ Primary key (GRANT_CODE)
 
 Primary key (ITEM_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | ITEM_CODE | VARCHAR(64) | No | Identifier | — |
 | CATEGORY | VARCHAR(100) | No | Category | — |
@@ -77,7 +77,7 @@ Primary key (ITEM_CODE)
 
 Primary key (NOTICE_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | NOTICE_CODE | VARCHAR(64) | No | Identifier | — |
 | EVENT_KIND | VARCHAR(100) | No | Category | — |
@@ -92,7 +92,7 @@ Primary key (NOTICE_CODE)
 
 Primary key (PERSON_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PERSON_CODE | VARCHAR(64) | No | Identifier | F10 PERSON.PERSON_CODE |
 | PROFESSIONAL_NAME | VARCHAR(255) | No | Label | — |
@@ -104,7 +104,7 @@ Primary key (PERSON_CODE)
 
 Primary key (SPECIALTY_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | SPECIALTY_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -113,7 +113,7 @@ Primary key (SPECIALTY_CODE)
 
 Primary key (DOCTOR_CODE, SPECIALTY_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | DOCTOR_CODE | VARCHAR(64) | No | Identifier | F11 DOCTOR.PERSON_CODE |
 | SPECIALTY_CODE | VARCHAR(64) | No | Identifier | F12 SPECIALTY.SPECIALTY_CODE |
@@ -122,7 +122,7 @@ Primary key (DOCTOR_CODE, SPECIALTY_CODE)
 
 Primary key (PERSON_CODE, QUALIFICATION)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PERSON_CODE | VARCHAR(64) | No | Identifier | F13 DOCTOR.PERSON_CODE |
 | QUALIFICATION | VARCHAR(255) | No | Label | — |
@@ -131,7 +131,7 @@ Primary key (PERSON_CODE, QUALIFICATION)
 
 Primary key (PRACTICE_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PRACTICE_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -144,7 +144,7 @@ Primary key (PRACTICE_CODE)
 
 Primary key (BLOCK_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | BLOCK_CODE | VARCHAR(64) | No | Identifier | — |
 | STARTS_AT | DATETIME(6) | No | Instant | — |
@@ -157,7 +157,7 @@ Primary key (BLOCK_CODE)
 
 Primary key (HOSPITAL_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | HOSPITAL_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -174,7 +174,7 @@ Primary key (HOSPITAL_CODE)
 
 Primary key (HOSPITAL_CODE, PREFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | HOSPITAL_CODE | VARCHAR(64) | No | Identifier | F16 HOSPITAL.HOSPITAL_CODE |
 | PREFERENCE | VARCHAR(255) | No | Label | — |
@@ -183,7 +183,7 @@ Primary key (HOSPITAL_CODE, PREFERENCE)
 
 Primary key (SETTING_EVENT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | SETTING_EVENT_CODE | VARCHAR(64) | No | Identifier | — |
 | HOSPITAL_CODE | VARCHAR(64) | No | Identifier | F17 HOSPITAL.HOSPITAL_CODE |
@@ -195,7 +195,7 @@ Primary key (SETTING_EVENT_CODE)
 
 Primary key (BRANCH_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | BRANCH_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -211,7 +211,7 @@ Primary key (BRANCH_CODE)
 
 Primary key (DEPARTMENT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | DEPARTMENT_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -223,7 +223,7 @@ Primary key (DEPARTMENT_CODE)
 
 Primary key (UNIT_CODE) · Alternate (DEPARTMENT_CODE, BRANCH_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | UNIT_CODE | VARCHAR(64) | No | Identifier | — |
 | SERVICE_STATE | VARCHAR(100) | No | Category | — |
@@ -234,7 +234,7 @@ Primary key (UNIT_CODE) · Alternate (DEPARTMENT_CODE, BRANCH_CODE)
 
 Primary key (PERSON_CODE) · Alternate (STAFF_NUMBER)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PERSON_CODE | VARCHAR(64) | No | Identifier | F22 PERSON.PERSON_CODE |
 | STAFF_NUMBER | VARCHAR(64) | No | Identifier | — |
@@ -245,7 +245,7 @@ Primary key (PERSON_CODE) · Alternate (STAFF_NUMBER)
 
 Primary key (DUTY_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | DUTY_CODE | VARCHAR(64) | No | Identifier | — |
 | ROLE | VARCHAR(100) | No | Category | — |
@@ -259,7 +259,7 @@ Primary key (DUTY_CODE)
 
 Primary key (DUTY_CODE, PERMISSION)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | DUTY_CODE | VARCHAR(64) | No | Identifier | F26 STAFF_DUTY.DUTY_CODE |
 | PERMISSION | VARCHAR(100) | No | Category | — |
@@ -268,7 +268,7 @@ Primary key (DUTY_CODE, PERMISSION)
 
 Primary key (AFFILIATION_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | AFFILIATION_CODE | VARCHAR(64) | No | Identifier | — |
 | ARRANGEMENT | VARCHAR(255) | No | Label | — |
@@ -284,7 +284,7 @@ Primary key (AFFILIATION_CODE)
 
 Primary key (REVIEW_EVENT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | REVIEW_EVENT_CODE | VARCHAR(64) | No | Identifier | — |
 | AFFILIATION_CODE | VARCHAR(64) | No | Identifier | F30 AFFILIATION.AFFILIATION_CODE |
@@ -297,7 +297,7 @@ Primary key (REVIEW_EVENT_CODE)
 
 Primary key (PLACEMENT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PLACEMENT_CODE | VARCHAR(64) | No | Identifier | — |
 | VALID_FROM | DATETIME(6) | No | Instant | — |
@@ -309,7 +309,7 @@ Primary key (PLACEMENT_CODE)
 
 Primary key (SESSION_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | SESSION_CODE | VARCHAR(64) | No | Identifier | — |
 | STARTS_AT | DATETIME(6) | No | Instant | — |
@@ -324,7 +324,7 @@ Primary key (SESSION_CODE)
 
 Primary key (SLOT_CODE) · Alternate (SESSION_CODE, STARTS_AT) · Alternate (SESSION_CODE, ENDS_AT)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | SLOT_CODE | VARCHAR(64) | No | Identifier | — |
 | STARTS_AT | DATETIME(6) | No | Instant | — |
@@ -335,13 +335,13 @@ Primary key (SLOT_CODE) · Alternate (SESSION_CODE, STARTS_AT) · Alternate (SES
 
 Primary key (BOOKING_REFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | BOOKING_REFERENCE | VARCHAR(64) | No | Identifier | — |
 | CONFIRMED_AT | DATETIME(6) | No | Instant | — |
 | OUTCOME | VARCHAR(100) | No | Category | — |
 | ARRIVAL_TIME | DATETIME(6) | Yes | Instant | — |
-| QUOTED_FEE | DECIMAL(19,4) | Yes | Money | — |
+| QUOTED_FEE | DECIMAL(19,2) | Yes | Money | — |
 | CURRENCY | VARCHAR(16) | Yes | Currency | — |
 | BOOKER_CODE | VARCHAR(64) | No | Identifier | F37 PERSON.PERSON_CODE |
 | PATIENT_CODE | VARCHAR(64) | No | Identifier | F38 PATIENT.PERSON_CODE |
@@ -352,7 +352,7 @@ Primary key (BOOKING_REFERENCE)
 
 Primary key (REQUEST_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | REQUEST_CODE | VARCHAR(64) | No | Identifier | — |
 | ACTION | VARCHAR(100) | No | Category | — |
@@ -372,7 +372,7 @@ Primary key (REQUEST_CODE)
 
 Primary key (REQUEST_CODE, SLOT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | REQUEST_CODE | VARCHAR(64) | No | Identifier | F45 CHANGE.REQUEST_CODE |
 | SLOT_CODE | VARCHAR(64) | No | Identifier | F46 SLOT.SLOT_CODE |
@@ -382,7 +382,7 @@ Primary key (REQUEST_CODE, SLOT_CODE)
 
 Primary key (REGISTRATION_CODE) · Alternate (HOSPITAL_CODE, LOCAL_REFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | REGISTRATION_CODE | VARCHAR(64) | No | Identifier | — |
 | LOCAL_REFERENCE | VARCHAR(64) | No | Identifier | — |
@@ -394,7 +394,7 @@ Primary key (REGISTRATION_CODE) · Alternate (HOSPITAL_CODE, LOCAL_REFERENCE)
 
 Primary key (VISIT_CODE) · Alternate (BOOKING_REFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | VISIT_CODE | VARCHAR(64) | No | Identifier | — |
 | STARTED_AT | DATETIME(6) | No | Instant | — |
@@ -411,7 +411,7 @@ Primary key (VISIT_CODE) · Alternate (BOOKING_REFERENCE)
 
 Primary key (VISIT_CODE, SYMPTOM)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | VISIT_CODE | VARCHAR(64) | No | Identifier | F51 CONSULTATION.VISIT_CODE |
 | SYMPTOM | VARCHAR(255) | No | Label | — |
@@ -420,20 +420,20 @@ Primary key (VISIT_CODE, SYMPTOM)
 
 Primary key (AMENDMENT_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | AMENDMENT_CODE | VARCHAR(64) | No | Identifier | — |
 | VISIT_CODE | VARCHAR(64) | No | Identifier | F52 CONSULTATION.VISIT_CODE |
 | CORRECTION | TEXT | No | Narrative | — |
 | AUTHOR | VARCHAR(64) | No | Identifier | F70 PERSON.PERSON_CODE |
 | AMENDED_AT | DATETIME(6) | No | Instant | — |
-| PRIOR_VERSION | TEXT | No | Narrative | — |
+| PRIOR_VERSION | MEDIUMTEXT | No | Narrative | — |
 
 ### T34 · DIAGNOSIS
 
 Primary key (FINDING_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | FINDING_CODE | VARCHAR(64) | No | Identifier | — |
 | DESCRIPTION | TEXT | No | Narrative | — |
@@ -444,10 +444,10 @@ Primary key (FINDING_CODE)
 
 Primary key (RECEIPT_REFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | RECEIPT_REFERENCE | VARCHAR(64) | No | Identifier | — |
-| AMOUNT | DECIMAL(19,4) | No | Money | — |
+| AMOUNT | DECIMAL(19,2) | No | Money | — |
 | CURRENCY | VARCHAR(16) | No | Currency | — |
 | RECEIVED_AT | DATETIME(6) | No | Instant | — |
 | METHOD | VARCHAR(100) | No | Category | — |
@@ -457,7 +457,7 @@ Primary key (RECEIPT_REFERENCE)
 
 Primary key (PRESCRIPTION_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PRESCRIPTION_CODE | VARCHAR(64) | No | Identifier | — |
 | ISSUED_AT | DATETIME(6) | No | Instant | — |
@@ -468,7 +468,7 @@ Primary key (PRESCRIPTION_CODE)
 
 Primary key (PRESCRIPTION_CODE, LINE_NUMBER)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | PRESCRIPTION_CODE | VARCHAR(64) | No | Identifier | F56 PRESCRIPTION.PRESCRIPTION_CODE |
 | LINE_NUMBER | INT UNSIGNED | No | Ordinal | — |
@@ -481,7 +481,7 @@ Primary key (PRESCRIPTION_CODE, LINE_NUMBER)
 
 Primary key (ORDER_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | ORDER_CODE | VARCHAR(64) | No | Identifier | — |
 | TEST_NAME | VARCHAR(255) | No | Label | — |
@@ -493,7 +493,7 @@ Primary key (ORDER_CODE)
 
 Primary key (REPORT_CODE) · Alternate (ORDER_CODE, VERSION_NUMBER)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | REPORT_CODE | VARCHAR(64) | No | Identifier | — |
 | VERSION_NUMBER | INT UNSIGNED | No | Ordinal | — |
@@ -509,7 +509,7 @@ Primary key (REPORT_CODE) · Alternate (ORDER_CODE, VERSION_NUMBER)
 
 Primary key (STAY_REFERENCE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | STAY_REFERENCE | VARCHAR(64) | No | Identifier | — |
 | ADMITTED_AT | DATETIME(0) | No | Bed timeline | — |
@@ -522,7 +522,7 @@ Primary key (STAY_REFERENCE)
 
 Primary key (WARD_CODE)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | WARD_CODE | VARCHAR(64) | No | Identifier | — |
 | TITLE | VARCHAR(255) | No | Label | — |
@@ -533,7 +533,7 @@ Primary key (WARD_CODE)
 
 Primary key (WARD_CODE, BED_NUMBER)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | WARD_CODE | VARCHAR(64) | No | Identifier | F63 WARD.WARD_CODE |
 | BED_NUMBER | VARCHAR(64) | No | Identifier | — |
@@ -542,7 +542,7 @@ Primary key (WARD_CODE, BED_NUMBER)
 
 Primary key (MOVEMENT_CODE) · Temporal (STAY_REFERENCE, ENTERED_AT) · Temporal (WARD_CODE, BED_NUMBER, ENTERED_AT)
 
-| Attribute | Proposed type | Nullable | Domain | FK target |
+| Attribute | MySQL type | Nullable | Domain | FK target |
 |---|---|---|---|---|
 | MOVEMENT_CODE | VARCHAR(64) | No | Identifier | — |
 | ENTERED_AT | DATETIME(0) | No | Bed timeline | — |
