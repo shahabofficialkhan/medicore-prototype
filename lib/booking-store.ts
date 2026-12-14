@@ -18,7 +18,7 @@ export type Slot = {
   clinicName: string;
   area: string;
   startsAt: string;
-  consultationFeePKR: number;
+  consultationFeePKR: number | string | null;
 };
 
 export type BookingRequest = {
@@ -34,7 +34,7 @@ export type Booking = Slot & {
   status: "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show" | "needs_review";
   reference: string;
   attendeeName: string;
-  consultationFeePKR: number;
+  consultationFeePKR: number | string | null;
 };
 
 export type BookingResult =

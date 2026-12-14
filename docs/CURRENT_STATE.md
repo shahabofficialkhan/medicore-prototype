@@ -1,6 +1,70 @@
 # Current state
 
-## 14 December 2026 · MySQL course database
+## Latest · MySQL patient discovery and booking checkpoint
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22)
+
+Implementation commit `82dd5054389405fe2b734c908d46997224ce529d` adds live MySQL doctor/hospital directories and recorded online/in-person availability through restricted, patient-only procedures. MySQL pages now use actual future eligible sessions, active branches and approved affiliations; online results omit physical addresses and absent-city records remain empty. Authenticated patient booking still uses transactional `book_slot`, with patient-scoped receipts and replay protection. The frozen schema remains at 43 logical relations.
+
+Verification: `npm test` passed 62/62; TypeScript check, Next.js 16.4.6 production build and `git diff --check` passed. Restricted QA on two disposable MySQL instances passed the directory and booking route smokes, provisioning/duplicate rollback, concurrent slot rejection, same-reference replay, authorization denials, report reconciliation and separate restore. A separate SQLite-mode browser layout smoke on `/patient`, `/doctors` and `/hospitals` found no horizontal overflow at 320, 390, 768 and 1440 px; it does not verify MySQL-backed browser flows. No MySQL browser E2E, accessibility audit, staff authentication, public deployment or external MySQL service was verified. The pre-existing unstaged `app/globals.css` edit remains preserved and excluded.
+
+Staff authentication and authenticated doctor/admin/reception dashboards remain unimplemented; OPD/IPD workflows are not claimed. Patient self-registration stays disabled. No merge or deployment occurred.
+
+**Next action** — present one consolidated staff-authentication proposal covering doctor, hospital administrator and receptionist identity resolution, session lifecycle, scope checks, provisioning contracts and restricted grants before adding staff database access.
+
+## Phase 2 · Patient demo provisioning checkpoint
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Independent implementation PR #23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23)
+
+The approved local-only patient provisioning path now uses `app_patient_provision_demo`: one atomic insert across `PERSON`, `PATIENT`, and `ACCOUNT`, with the existing fixed Argon2id proof format and unique login constraint. The locked owner has only the required insert rights; a separate `patient_provisioner` MySQL identity can execute only that routine. The interactive CLI prompts for the password without echo and stores no plaintext. It is not an HTTP endpoint, and public self-registration remains disabled.
+
+Verification: `npm test` passed 58/58; TypeScript check, Next.js 16.4.6 production build, and `git diff --check` passed. The restricted QA/restore suite passed on two fresh private MySQL 26.7.0 sandboxes, including proof lookup, duplicate-login rollback, direct-table denial, and the unchanged 43 logical relations. Both sandboxes were stopped and removed. The interactive CLI has not been run with developer credentials. Implementation commit `3bf8359c4b1b7db8750cba33f1ec6b29219fe980` and the progress-document checkpoint are pushed to draft PR #22; no merge or deployment occurred. The original unstaged `app/globals.css` edit is preserved.
+
+**Next action** — request approval for narrowly scoped read-only doctor/hospital directory routines and patient-role `EXECUTE` grants; live MySQL directories remain unavailable until then.
+
+## Phase 2 · Local integration checkpoint (uncommitted)
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Independent implementation PR #23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23)
+
+The local worktree selectively adopts PR #23's conventional search/manual booking presentation and safe demo gating; PR #23 remains open and mergeable, and was not merged. Fictional provider/facility directories are restricted to the non-production SQLite demo. MySQL pages do not present those fixtures as live records. Removed unsupported demo-profile fee, experience and qualification claims, and fixed stale slot selection during date changes. MySQL booking recovery now uses patient-bound minimal session storage and validates restored receipts. Reusable hospital overview/bed panels and decoders are presentation-only, not connected to authenticated MySQL routes.
+
+Verification on this worktree: `npm test` passed 53/53; `npm exec -- tsc --noEmit`, `npm run build` (Next.js 16.4.6), and `git diff --check` passed. No MySQL smoke or responsive-browser test was run for these changes. The patient account-provisioning and all staff/dashboard/OPD/IPD work remain unimplemented; self-registration remains disabled. No commit, push, merge, or deployment occurred. The pre-existing unstaged `app/globals.css` edit is preserved.
+
+**Next action** — obtain explicit approval for the narrowly scoped, local-only fictional patient-provisioning routine and execute-only provisioner role before implementing any new database permission or routine.
+
+## 14 December 2026 · MySQL patient booking checkpoint
+
+[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
+
+The authenticated patient vertical path now uses the restricted MySQL patient pool end to end: city-level Lahore open-slot search through `app_patient_open_slots`, reservation through `book_slot`, and patient-scoped saved receipt/history retrieval. Replayed request IDs return the committed receipt; the route reconciles a committed same-reference booking when a concurrent retry encounters `SLOT_UNAVAILABLE`. Booking ownership comes from the patient session; availability, specialty labels, locations, and any quoted fee come from the database. The restricted patient role receives procedure execution only; the schema remains at 43 logical relations.
+
+Verification on a fresh isolated MySQL 26.7.0 sandbox: the route smoke passed city search, one-winner concurrent slot exclusion, same-reference concurrent replay, status-only receipt, cross-patient denial, session-bound ownership, fee/specialty fidelity, and booking persistence after logout/sign-in. `npm test` passed 43/43; TypeScript and production build passed. A production-mode browser check at 320, 390, 768, and 1440 px found no horizontal overflow or clipped controls. Its search request intentionally returned 503 because that visual-only server had no MySQL credentials; the separate restricted-MySQL route smoke passed. No public deployment, external MySQL, or production infrastructure is claimed. The prior unstaged `app/globals.css` edit remains preserved and excluded.
+
+MySQL patient enrollment is still disabled, and MySQL AI intake is not connected; the manual search path remains usable. Doctor, desk, hospital/admin workflows remain unintegrated. Implementation checkpoint `31ffd4d` is in draft PR #22. No merge or deployment has occurred.
+
+**Next action** — implement a reviewed, narrowly scoped provisioning path for fictional patient demo credentials before enabling the authenticated flow for demo users.
+
+## 14 December 2026 · MySQL patient authentication checkpoint (previous milestone)
+
+[Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)
+
+Branch `feature/swcare-final-application` is based on pinned QA commit `3e11ff22602fd150262cf9cf17cd1910ad937fe5`. Adapter foundation `8d0c0a51e425d76734689fb121f33d3da269fc67` and patient auth checkpoint `7a16e9d23ee92448ec141e9c41b3962696795949` provide four restricted MySQL pools and a MySQL-backed patient login/session/profile-history path. The app-owned `APP_PATIENT_SESSION` table and five definer routines are outside the 43 logical business relations; runtime users receive routine execution, not direct table or credential reads. Login uses the exact case-sensitive account login and fixed Argon2id proof; only token digests are persisted, sessions expire after eight hours, and logout/account deactivation blocks later resolution.
+
+Verification: 41/41 tests, TypeScript check and production build passed. Fresh MySQL 26.7.0 QA and restore sandboxes passed restricted-role checks, unchanged logical relation count, session revocation/inactive-account denial, and cross-server routine restore. An app-route smoke verified unknown/wrong login denial, successful temporary fictional login, profile/history access and logout revocation. Sandboxes and temporary credentials were removed. The original unstaged `app/globals.css` change is preserved and excluded.
+
+MySQL registration remains disabled and seeded credential sentinels remain invalid. MySQL slot discovery and application booking/receipt routes are still disabled; doctor, desk, administrator and hospital workflows remain on their previous fail-closed boundary. No local production URL, public deployment or external MySQL infrastructure is claimed.
+
+This authentication work was verified and is now extended by the patient booking checkpoint above.
+
+## 14 December 2026 · QA review branch
+
+[QA report](reviews/SWCare-Final-Quality-Assurance.md) · [Submission](reviews/SWCare-University-Submission.md) · [Frontend audit](reviews/SWCare-Frontend-Design-Audit.md)
+
+Checkpoints d82c41d and ab507b5 add restricted execution tests, scoped reporting, audited settings, amendment coverage and independent restore verification on MySQL 26.7.0. The reviewed frontend still uses SQLite. MySQL 9.7 received a static review only.
+
+**Next action** — verify an authenticated server-side booking through branch check-in and private completion on a fresh restricted QA installation.
+
+## 14 December 2026 · Earlier MySQL course database
 
 The [database handoff](reviews/SWCare-Final-Database-Handoff.md) documents checkpoint `ec5400f` on `feature/swcare-final-database` and its isolated fictional MySQL 26.7.0 run. The 43-relation schema, procedures, reports, concurrency tests and recovery checks ran locally. The application still uses SQLite. Application migration, deployment and production access controls remain outstanding.
 

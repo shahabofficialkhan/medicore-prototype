@@ -2,6 +2,8 @@
 
 [Logical rules](../../docs/dbms/03-logical/05_Integrity_Constraints_Register.md) · [Executable checks](verify.py) · [Recorded outcomes](evidence.txt)
 
+The [QA extension](qa/README.md) adds the locked owner, hospital guards, note corrections and role tests. The [separate run](qa/access-results.txt) verifies restricted users and a second restore server.
+
 Use these cases with a fresh seed. The last two columns describe expected outcomes. Only cases in the recorded run are claimed as executed. SQL guards cover the listed entry points. Service checks are integration obligations. Direct owner writes can bypass procedural checks. Keep reference data immutable during traffic and require serialized, reviewed administrative changes.
 
 | Rule | Enforcement and boundary | Accept | Reject or exclude |
@@ -15,7 +17,7 @@ Use these cases with a fresh seed. The last two columns describe expected outcom
 | C07 | Self or verified current BOOK grant. Service verifies legal authority | Verified guardian | Expired or absent grant |
 | C08 | Separate BOOK, MANAGE and READ. Service must verify guest proof and adult consent | Explicit right | Infer reading from booking |
 | C09 | Date checks and current-time predicates | Open-ended duty | Reversed validity or expired grant |
-| C10 | Purpose account and staff duty checks plus authenticated server identity | Dependent without account as patient | Dependent as actor or staff outside branch |
+| C10 | Purpose account, active hospital and staff duty checks plus authenticated server identity | Dependent without account as patient | Dependent as actor or staff outside branch |
 | C11 | Unit and duty insert triggers, reception branch check | Same hospital | Foreign branch |
 | C12 | Approval insert checks active hospital admin and REVIEW. Service must append review with decision | Authorised A01 | Reception reviewer |
 | C13 | Doctor row lock on affiliation insert under READ COMMITTED | Nonintersecting terms | Second permanent overlap |
@@ -34,7 +36,7 @@ Use these cases with a fresh seed. The last two columns describe expected outcom
 | C26 | Consultation insert checks booking doctor and arrival | Matching clinician | Other clinician |
 | C27 | Completion chronology check | Later completion | Completion before start |
 | C28 | Complete procedure commits both outcomes. Service reports require both | Private completed OPD | Count cancelled visit or create admission |
-| C29 | Visit lock, append-only snapshots, child FKs and issue procedure. Release authority belongs to service | Two serialized corrections | Missing finding, modified history or snapshot over 2 MiB |
+| C29 | Visit lock, allowlisted note fields, append-only snapshots, child FKs and issue procedure. Release authority belongs to service | Two serialized corrections | Missing finding, modified history or snapshot over 2 MiB |
 | C30 | Order FK, immutable result, current flag uniqueness and release check | Pending order or retained old version | Second current report |
 | C31 | PKR pair and amount checks plus parent lock and decimal parser | Partial positive receipt | Excess precision, zero receipt or overpayment |
 | C32 | Separate service and payment views | One quote and two receipts | Multiply quote by payment count |

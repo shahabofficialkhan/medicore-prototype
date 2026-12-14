@@ -7,6 +7,8 @@ import { BookingStore } from "../lib/booking-store.ts";
 import { PatientStore } from "../lib/patient-store.ts";
 import { WorkspaceStore, type WorkspaceActor } from "../lib/workspace-store.ts";
 
+process.env.SWCARE_DB_DRIVER = "sqlite";
+
 test("patient bookings, doctor visits, campus OPD and reports share one database with role scopes", async () => {
   const directory = mkdtempSync(join(tmpdir(), "swcare-journeys-"));
   const path = join(directory, "shared.sqlite");

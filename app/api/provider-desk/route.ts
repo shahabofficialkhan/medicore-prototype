@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSqliteDriver } from "../../../lib/database-mode.ts";
 import { draftProviderProfile } from "@/lib/provider-drafting";
 import { isProviderKind, profileThemes, readDraft } from "@/lib/provider-profile";
 import {
@@ -69,11 +70,17 @@ async function readBody(request: NextRequest) {
 }
 
 export function GET(request: NextRequest) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   const actor = getProviderActor(tokenFrom(request));
   return actor ? reply({ role: actor.role, profiles: dashboardProfiles(actor) }) : reply({ role: null, profiles: [] });
 }
 
 export async function POST(request: NextRequest) {
+  const unavailable = requireSqliteDriver();
+  if (unavailable) return unavailable;
+
   if (request.headers.get("sec-fetch-site") === "cross-site") return fail("Use the provider desk to make this request.", 403);
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return fail("Send a JSON request.", 415);

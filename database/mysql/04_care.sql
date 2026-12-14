@@ -171,17 +171,19 @@ BEGIN
       frequency TEXT PATH '$.frequency' ERROR ON EMPTY ERROR ON ERROR,
       duration TEXT PATH '$.duration' ERROR ON EMPTY ERROR ON ERROR)) AS lines_in;
   IF EXISTS (SELECT 1 FROM RX_LINE WHERE PRESCRIPTION_CODE=p_rx AND
-      (TRIM(MEDICINE_NAME)='' OR TRIM(DOSE)='' OR TRIM(FREQUENCY)='' OR TRIM(DURATION)=''))
+      (NOT REGEXP_LIKE(MEDICINE_NAME,'[^[:space:]]') OR NOT REGEXP_LIKE(DOSE,'[^[:space:]]')
+       OR NOT REGEXP_LIKE(FREQUENCY,'[^[:space:]]') OR NOT REGEXP_LIKE(DURATION,'[^[:space:]]')))
   THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C06 blank direction'; END IF;
   COMMIT;
 END$$
 
-CREATE PROCEDURE amend_visit(
+CREATE PROCEDURE apply_amendment(
+  p_field VARCHAR(32),
   p_event VARCHAR(64),
   p_visit VARCHAR(64),
   p_doctor VARCHAR(64),
   p_reason TEXT,
-  p_plan TEXT,
+  p_value TEXT,
   p_finding VARCHAR(64),
   p_description TEXT)
 SQL SECURITY DEFINER
@@ -196,8 +198,10 @@ BEGIN
   SELECT VISIT_CODE INTO held FROM CONSULTATION WHERE VISIT_CODE=p_visit
     AND TREATING_DOCTOR_CODE=p_doctor AND COMPLETED_AT IS NOT NULL FOR UPDATE;
   IF held IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C29 unavailable visit'; END IF;
-  IF p_reason IS NULL OR TRIM(p_reason)='' OR (p_finding IS NULL)<>(p_description IS NULL)
+  IF p_reason IS NULL OR NOT REGEXP_LIKE(p_reason,'[^[:space:]]') OR (p_finding IS NULL)<>(p_description IS NULL)
   THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C29 incomplete correction'; END IF;
+  IF p_field IS NULL OR p_field NOT IN ('COMPLAINT','OBSERVATIONS','PLAN','FOLLOW_UP')
+  THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C29 unsupported field'; END IF;
   SELECT MAX(AMENDED_AT) INTO previous FROM CONSULTATION_AMENDMENT WHERE VISIT_CODE=p_visit;
   SET stamp=UTC_TIMESTAMP(6);
   IF previous>=stamp THEN SET stamp=TIMESTAMPADD(MICROSECOND,1,previous); END IF;
@@ -211,11 +215,35 @@ BEGIN
   IF snapshot IS NULL OR OCTET_LENGTH(snapshot)>2097152
   THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C29 unsafe snapshot size'; END IF;
   INSERT INTO CONSULTATION_AMENDMENT VALUES(p_event,p_visit,p_reason,p_doctor,stamp,snapshot);
-  UPDATE CONSULTATION SET `PLAN`=p_plan,RELEASE_STATE='PRIVATE' WHERE VISIT_CODE=p_visit;
+  UPDATE CONSULTATION SET
+    COMPLAINT=IF(p_field='COMPLAINT',p_value,COMPLAINT),
+    OBSERVATIONS=IF(p_field='OBSERVATIONS',p_value,OBSERVATIONS),
+    `PLAN`=IF(p_field='PLAN',p_value,`PLAN`),
+    FOLLOW_UP=IF(p_field='FOLLOW_UP',p_value,FOLLOW_UP),
+    RELEASE_STATE='PRIVATE' WHERE VISIT_CODE=p_visit;
   IF p_finding IS NOT NULL THEN
     UPDATE DIAGNOSIS SET DESCRIPTION=p_description WHERE FINDING_CODE=p_finding AND VISIT_CODE=p_visit;
     IF ROW_COUNT()<>1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C29 finding missing or unchanged'; END IF;
   END IF;
   COMMIT;
+END$$
+CREATE PROCEDURE amend_visit(
+  p_event VARCHAR(64),
+  p_visit VARCHAR(64),
+  p_doctor VARCHAR(64),
+  p_reason TEXT,
+  p_plan TEXT,
+  p_finding VARCHAR(64),
+  p_description TEXT)
+SQL SECURITY DEFINER
+BEGIN
+  CALL apply_amendment('PLAN',p_event,p_visit,p_doctor,p_reason,p_plan,p_finding,p_description);
+END$$
+
+CREATE PROCEDURE amend_note(p_event VARCHAR(64),p_visit VARCHAR(64),p_doctor VARCHAR(64),
+                            p_reason TEXT,p_field VARCHAR(32),p_value TEXT)
+SQL SECURITY DEFINER
+BEGIN
+  CALL apply_amendment(p_field,p_event,p_visit,p_doctor,p_reason,p_value,NULL,NULL);
 END$$
 DELIMITER ;

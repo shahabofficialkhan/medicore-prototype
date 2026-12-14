@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function ProviderPage({ params }: { params: Promise<{ id: string }> }) {
+  if (process.env.SWCARE_DB_DRIVER !== "sqlite" || process.env.NODE_ENV === "production") notFound();
+
   const { id } = await params;
   const profile = getPublishedProfile(id);
   if (!profile) notFound();

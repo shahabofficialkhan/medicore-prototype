@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { listPublishedProfiles } from "@/lib/provider-store";
 import styles from "../provider-ui.module.css";
 
@@ -6,6 +7,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function ProvidersPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
+  if (process.env.SWCARE_DB_DRIVER !== "sqlite" || process.env.NODE_ENV === "production") notFound();
+
   const kind = (await searchParams).kind === "hospital" ? "hospital" : "doctor";
   const profiles = listPublishedProfiles(kind);
   const label = kind === "hospital" ? "Hospitals" : "Doctors";

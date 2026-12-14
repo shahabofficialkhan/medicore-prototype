@@ -1,0 +1,299 @@
+-- Application-owned authentication support. This table is outside the 43 logical business relations.
+-- Render schema and prefix tokens. Run after the core schema objects and before roles.sql.
+SET NAMES utf8mb4 COLLATE utf8mb4_0900_bin;
+SET time_zone='+00:00';
+
+CREATE TABLE APP_PATIENT_SESSION (
+  TOKEN_HASH BINARY(32) NOT NULL,
+  ACCOUNT_CODE VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
+  CREATED_AT DATETIME(6) NOT NULL,
+  EXPIRES_AT DATETIME(6) NOT NULL,
+  PRIMARY KEY (TOKEN_HASH),
+  KEY ix_app_patient_session_expiry (EXPIRES_AT),
+  CONSTRAINT fk_app_patient_session_account FOREIGN KEY (ACCOUNT_CODE) REFERENCES ACCOUNT (ACCOUNT_CODE),
+  CONSTRAINT ck_app_patient_session_expiry CHECK (EXPIRES_AT>CREATED_AT)
+) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+GRANT INSERT, DELETE ON SCHEMA_TOKEN.APP_PATIENT_SESSION TO 'PREFIX_TOKEN_owner';
+
+DELIMITER $$
+
+CREATE PROCEDURE app_patient_lookup_login(p_login VARCHAR(320))
+SQL SECURITY DEFINER
+BEGIN
+  SELECT a.ACCOUNT_CODE,a.CREDENTIAL_PROOF
+    FROM ACCOUNT a JOIN PATIENT p ON p.PERSON_CODE=a.PERSON_CODE
+    WHERE a.LOGIN=p_login AND a.LOGIN_PURPOSE='PATIENT' AND a.ACCOUNT_STATE='ACTIVE'
+    LIMIT 1;
+END$$
+
+CREATE PROCEDURE app_patient_open_session(p_account VARCHAR(64),p_token_hash BINARY(32))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE patient_id VARCHAR(64);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  SELECT a.PERSON_CODE INTO patient_id
+    FROM ACCOUNT a JOIN PATIENT pa ON pa.PERSON_CODE=a.PERSON_CODE
+    WHERE a.ACCOUNT_CODE=p_account AND a.LOGIN_PURPOSE='PATIENT' AND a.ACCOUNT_STATE='ACTIVE'
+    FOR SHARE;
+  IF patient_id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C10 patient account unavailable'; END IF;
+  DELETE FROM APP_PATIENT_SESSION WHERE EXPIRES_AT<=UTC_TIMESTAMP(6);
+  INSERT INTO APP_PATIENT_SESSION(TOKEN_HASH,ACCOUNT_CODE,CREATED_AT,EXPIRES_AT)
+    VALUES(p_token_hash,p_account,UTC_TIMESTAMP(6),DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 8 HOUR));
+  SELECT p.PERSON_CODE AS id,CONCAT_WS(' ',p.GIVEN_NAME,p.FAMILY_NAME) AS name,
+         p.CONTACT_EMAIL AS email,p.CONTACT_PHONE AS contact,
+         DATE_FORMAT(pa.BIRTH_DATE,'%Y-%m-%d') AS dateOfBirth,pa.GENDER AS sex
+    FROM ACCOUNT a JOIN PERSON p ON p.PERSON_CODE=a.PERSON_CODE
+    JOIN PATIENT pa ON pa.PERSON_CODE=p.PERSON_CODE
+    WHERE a.ACCOUNT_CODE=p_account AND a.ACCOUNT_STATE='ACTIVE' AND a.LOGIN_PURPOSE='PATIENT';
+  COMMIT;
+END$$
+
+CREATE PROCEDURE app_patient_get_session(p_token_hash BINARY(32))
+SQL SECURITY DEFINER
+BEGIN
+  SELECT p.PERSON_CODE AS id,CONCAT_WS(' ',p.GIVEN_NAME,p.FAMILY_NAME) AS name,
+         p.CONTACT_EMAIL AS email,p.CONTACT_PHONE AS contact,
+         DATE_FORMAT(pa.BIRTH_DATE,'%Y-%m-%d') AS dateOfBirth,pa.GENDER AS sex
+    FROM APP_PATIENT_SESSION s JOIN ACCOUNT a ON a.ACCOUNT_CODE=s.ACCOUNT_CODE
+    JOIN PERSON p ON p.PERSON_CODE=a.PERSON_CODE
+    JOIN PATIENT pa ON pa.PERSON_CODE=p.PERSON_CODE
+    WHERE s.TOKEN_HASH=p_token_hash AND s.EXPIRES_AT>UTC_TIMESTAMP(6)
+      AND a.LOGIN_PURPOSE='PATIENT' AND a.ACCOUNT_STATE='ACTIVE';
+END$$
+
+CREATE PROCEDURE app_patient_revoke_session(p_token_hash BINARY(32))
+SQL SECURITY DEFINER
+BEGIN
+  DELETE FROM APP_PATIENT_SESSION WHERE TOKEN_HASH=p_token_hash;
+END$$
+
+CREATE PROCEDURE app_patient_provision_demo(
+  p_person_code VARCHAR(64),
+  p_account_code VARCHAR(64),
+  p_login VARCHAR(320),
+  p_credential_proof VARBINARY(512),
+  p_given_name VARCHAR(255),
+  p_family_name VARCHAR(255),
+  p_contact_email VARCHAR(320),
+  p_contact_phone VARCHAR(40),
+  p_street VARCHAR(512),
+  p_city VARCHAR(255),
+  p_postal_details VARCHAR(255),
+  p_birth_date DATE,
+  p_gender VARCHAR(100))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  IF p_person_code IS NULL OR CHAR_LENGTH(TRIM(p_person_code))=0
+     OR p_account_code IS NULL OR CHAR_LENGTH(TRIM(p_account_code))=0
+     OR p_login IS NULL OR CHAR_LENGTH(p_login)=0 OR p_login<>TRIM(p_login)
+     OR p_given_name IS NULL OR CHAR_LENGTH(TRIM(p_given_name))=0
+     OR p_given_name<>TRIM(p_given_name)
+     OR p_family_name IS NULL OR CHAR_LENGTH(TRIM(p_family_name))=0
+     OR p_family_name<>TRIM(p_family_name)
+     OR p_birth_date IS NULL
+     OR p_credential_proof IS NULL OR OCTET_LENGTH(p_credential_proof)<>97
+     OR LEFT(p_credential_proof,OCTET_LENGTH(_binary'$argon2id$v=19$m=19456,t=2,p=1$'))
+        <>_binary'$argon2id$v=19$m=19456,t=2,p=1$'
+     OR NOT REGEXP_LIKE(CONVERT(SUBSTRING(p_credential_proof,32,22) USING ascii),
+                        '^[A-Za-z0-9+/]{21}[AQgw]$','c')
+     OR SUBSTRING(p_credential_proof,54,1)<>_binary'$'
+     OR NOT REGEXP_LIKE(CONVERT(SUBSTRING(p_credential_proof,55,43) USING ascii),
+                        '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$','c')
+  THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Invalid fictional patient provisioning input'; END IF;
+
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  INSERT INTO PERSON(PERSON_CODE,GIVEN_NAME,FAMILY_NAME,CONTACT_EMAIL,CONTACT_PHONE,
+                     STREET,CITY,POSTAL_DETAILS)
+    VALUES(p_person_code,p_given_name,p_family_name,p_contact_email,p_contact_phone,
+           p_street,p_city,p_postal_details);
+  INSERT INTO PATIENT(PERSON_CODE,BIRTH_DATE,GENDER)
+    VALUES(p_person_code,p_birth_date,p_gender);
+  INSERT INTO ACCOUNT(ACCOUNT_CODE,LOGIN,CREDENTIAL_PROOF,LOGIN_PURPOSE,ACCOUNT_STATE,PERSON_CODE)
+    VALUES(p_account_code,p_login,p_credential_proof,'PATIENT','ACTIVE',p_person_code);
+  COMMIT;
+  SELECT p_person_code AS patientId,p_account_code AS accountId;
+END$$
+
+CREATE PROCEDURE app_patient_open_slots(
+  p_city VARCHAR(255),
+  p_date DATE,
+  p_after TIME,
+  p_doctor VARCHAR(255),
+  p_specialty VARCHAR(255),
+  p_mode VARCHAR(100),
+  p_location VARCHAR(64))
+SQL SECURITY DEFINER
+BEGIN
+  IF p_mode IS NULL OR p_mode NOT IN ('ONLINE','IN_PERSON') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Consultation mode must be ONLINE or IN_PERSON';
+  END IF;
+  IF p_mode='ONLINE' AND (p_city IS NOT NULL OR p_location IS NOT NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Online search does not accept a city or location filter';
+  END IF;
+
+  SELECT v.SLOT_CODE AS slotId,v.DOCTOR_CODE AS doctorId,d.PROFESSIONAL_NAME AS doctorName,
+         (SELECT GROUP_CONCAT(sp.TITLE ORDER BY sp.TITLE SEPARATOR ', ')
+            FROM DOCTOR_SPECIALTY ds JOIN SPECIALTY sp ON sp.SPECIALTY_CODE=ds.SPECIALTY_CODE
+            WHERE ds.DOCTOR_CODE=v.DOCTOR_CODE) AS specialty,
+         s.MODE AS consultationMode,
+         CASE WHEN s.MODE='ONLINE' THEN 'ONLINE'
+              WHEN v.PRACTICE_CODE IS NOT NULL THEN 'PRACTICE' ELSE 'BRANCH' END AS locationType,
+         CASE WHEN s.MODE='ONLINE' THEN NULL
+              WHEN v.PRACTICE_CODE IS NOT NULL THEN v.PRACTICE_CODE ELSE v.BRANCH_CODE END AS locationId,
+         CASE WHEN s.MODE='ONLINE' THEN 'Online consultation'
+              ELSE COALESCE(pr.TITLE,b.TITLE,v.SITE_TITLE) END AS locationName,
+         CASE WHEN s.MODE='ONLINE' THEN NULL ELSE COALESCE(pr.STREET,b.STREET) END AS street,
+         CASE WHEN s.MODE='ONLINE' THEN NULL ELSE COALESCE(pr.CITY,b.CITY) END AS city,
+         h.HOSPITAL_CODE AS hospitalId,h.TITLE AS hospitalName,
+         b.BRANCH_CODE AS branchId,b.TITLE AS branchName,
+         dep.TITLE AS departmentName,u.UNIT_CODE AS unitId,
+         v.STARTS_AT AS startsAt,v.ENDS_AT AS endsAt,
+         CAST(NULL AS CHAR) AS consultationFeePKR
+    FROM v_open_slot v
+    JOIN `SESSION` s ON s.SESSION_CODE=v.SESSION_CODE
+    JOIN DOCTOR d ON d.PERSON_CODE=v.DOCTOR_CODE
+    LEFT JOIN PRACTICE pr ON pr.PRACTICE_CODE=v.PRACTICE_CODE
+    LEFT JOIN PLACEMENT pl ON pl.PLACEMENT_CODE=v.PLACEMENT_CODE
+    LEFT JOIN UNIT u ON u.UNIT_CODE=pl.UNIT_CODE
+    LEFT JOIN DEPARTMENT dep ON dep.DEPARTMENT_CODE=u.DEPARTMENT_CODE
+    LEFT JOIN BRANCH b ON b.BRANCH_CODE=v.BRANCH_CODE
+    LEFT JOIN HOSPITAL h ON h.HOSPITAL_CODE=b.HOSPITAL_CODE
+    WHERE s.MODE=p_mode
+      AND (p_mode='ONLINE' OR p_city IS NULL OR LOWER(COALESCE(pr.CITY,b.CITY))=LOWER(p_city))
+      AND (p_location IS NULL OR v.PRACTICE_CODE=p_location OR v.BRANCH_CODE=p_location)
+      AND (p_date IS NULL OR DATE(DATE_ADD(v.STARTS_AT,INTERVAL 5 HOUR))=p_date)
+      AND (p_after IS NULL OR TIME(DATE_ADD(v.STARTS_AT,INTERVAL 5 HOUR))>=p_after)
+      AND (p_doctor IS NULL OR INSTR(LOWER(d.PROFESSIONAL_NAME),LOWER(p_doctor))>0)
+      AND (p_specialty IS NULL OR EXISTS (
+        SELECT 1 FROM DOCTOR_SPECIALTY ds JOIN SPECIALTY sp ON sp.SPECIALTY_CODE=ds.SPECIALTY_CODE
+        WHERE ds.DOCTOR_CODE=v.DOCTOR_CODE AND INSTR(LOWER(sp.TITLE),LOWER(p_specialty))>0))
+    ORDER BY v.STARTS_AT,v.SLOT_CODE
+    LIMIT 101;
+END$$
+
+CREATE PROCEDURE app_patient_doctor_directory(
+  p_doctor_code VARCHAR(64),
+  p_city VARCHAR(255),
+  p_name VARCHAR(255),
+  p_specialty VARCHAR(255),
+  p_mode VARCHAR(100))
+SQL SECURITY DEFINER
+BEGIN
+  IF p_mode IS NOT NULL AND p_mode NOT IN ('ONLINE','IN_PERSON') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Consultation mode must be ONLINE or IN_PERSON';
+  END IF;
+  IF (p_name IS NOT NULL AND CHAR_LENGTH(TRIM(p_name))=0)
+     OR (p_specialty IS NOT NULL AND CHAR_LENGTH(TRIM(p_specialty))=0)
+     OR (p_city IS NOT NULL AND CHAR_LENGTH(TRIM(p_city))=0) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Directory filters cannot be blank';
+  END IF;
+
+  SELECT DISTINCT d.PERSON_CODE AS doctorId,d.PROFESSIONAL_NAME AS professionalName,
+         ds.SPECIALTY_CODE AS specialtyCode,sp.TITLE AS specialtyTitle,s.MODE AS consultationMode,
+         CASE WHEN s.MODE='ONLINE' THEN 'ONLINE'
+              WHEN s.PRACTICE_CODE IS NOT NULL THEN 'PRACTICE' ELSE 'BRANCH' END AS locationType,
+         CASE WHEN s.MODE='ONLINE' THEN NULL
+              WHEN s.PRACTICE_CODE IS NOT NULL THEN s.PRACTICE_CODE ELSE b.BRANCH_CODE END AS locationId,
+         CASE WHEN s.MODE='ONLINE' THEN 'Online consultation'
+              WHEN s.PRACTICE_CODE IS NOT NULL THEN pr.TITLE ELSE b.TITLE END AS locationName,
+         CASE WHEN s.MODE='ONLINE' THEN NULL ELSE COALESCE(pr.STREET,b.STREET) END AS street,
+         CASE WHEN s.MODE='ONLINE' THEN NULL ELSE COALESCE(pr.CITY,b.CITY) END AS city,
+         h.HOSPITAL_CODE AS hospitalId,h.TITLE AS hospitalName,
+         b.BRANCH_CODE AS branchId,b.TITLE AS branchName,
+         dep.DEPARTMENT_CODE AS departmentId,dep.TITLE AS departmentName,u.UNIT_CODE AS unitId
+    FROM v_eligible_session e
+    JOIN `SESSION` s ON s.SESSION_CODE=e.SESSION_CODE
+    JOIN DOCTOR d ON d.PERSON_CODE=e.DOCTOR_CODE
+    LEFT JOIN DOCTOR_SPECIALTY ds ON ds.DOCTOR_CODE=d.PERSON_CODE
+    LEFT JOIN SPECIALTY sp ON sp.SPECIALTY_CODE=ds.SPECIALTY_CODE
+    LEFT JOIN PRACTICE pr ON pr.PRACTICE_CODE=e.PRACTICE_CODE
+    LEFT JOIN PLACEMENT pl ON pl.PLACEMENT_CODE=e.PLACEMENT_CODE
+    LEFT JOIN UNIT u ON u.UNIT_CODE=pl.UNIT_CODE
+    LEFT JOIN DEPARTMENT dep ON dep.DEPARTMENT_CODE=u.DEPARTMENT_CODE
+    LEFT JOIN BRANCH b ON b.BRANCH_CODE=e.BRANCH_CODE
+    LEFT JOIN HOSPITAL h ON h.HOSPITAL_CODE=b.HOSPITAL_CODE
+    WHERE s.STARTS_AT>UTC_TIMESTAMP(6)
+      AND EXISTS (SELECT 1 FROM SLOT t WHERE t.SESSION_CODE=s.SESSION_CODE AND t.STARTS_AT>UTC_TIMESTAMP(6))
+      AND (p_doctor_code IS NULL OR d.PERSON_CODE=p_doctor_code)
+      AND (p_city IS NULL OR (s.MODE='IN_PERSON' AND LOWER(COALESCE(pr.CITY,b.CITY))=LOWER(p_city)))
+      AND (p_name IS NULL OR INSTR(LOWER(d.PROFESSIONAL_NAME),LOWER(p_name))>0)
+      AND (p_specialty IS NULL OR INSTR(LOWER(sp.TITLE),LOWER(p_specialty))>0)
+      AND (p_mode IS NULL OR s.MODE=p_mode)
+    ORDER BY professionalName,locationName,specialtyTitle,consultationMode;
+END$$
+
+CREATE PROCEDURE app_patient_hospital_directory(
+  p_hospital_code VARCHAR(64),
+  p_city VARCHAR(255),
+  p_name VARCHAR(255))
+SQL SECURITY DEFINER
+BEGIN
+  IF (p_name IS NOT NULL AND CHAR_LENGTH(TRIM(p_name))=0)
+     OR (p_city IS NOT NULL AND CHAR_LENGTH(TRIM(p_city))=0) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Directory filters cannot be blank';
+  END IF;
+
+  SELECT h.HOSPITAL_CODE AS hospitalId,h.TITLE AS hospitalName,
+         h.STREET AS hospitalStreet,h.CITY AS hospitalCity,h.POSTAL_DETAILS AS hospitalPostalDetails,
+         b.BRANCH_CODE AS branchId,b.TITLE AS branchName,b.STREET AS branchStreet,
+         b.CITY AS branchCity,b.POSTAL_DETAILS AS branchPostalDetails,
+         dep.DEPARTMENT_CODE AS departmentId,dep.TITLE AS departmentName,u.UNIT_CODE AS unitId,
+         d.PERSON_CODE AS doctorId,d.PROFESSIONAL_NAME AS professionalName,
+         ds.SPECIALTY_CODE AS specialtyCode,sp.TITLE AS specialtyTitle,
+         a.ARRANGEMENT AS affiliationArrangement,a.EFFECTIVE_FROM AS affiliationEffectiveFrom,
+         a.ENDS_AT AS affiliationEndsAt
+    FROM HOSPITAL h
+    LEFT JOIN BRANCH b ON b.HOSPITAL_CODE=h.HOSPITAL_CODE AND b.STATE='ACTIVE'
+    LEFT JOIN DEPARTMENT dep ON dep.HOSPITAL_CODE=h.HOSPITAL_CODE AND dep.STATE='ACTIVE'
+    LEFT JOIN UNIT u ON u.BRANCH_CODE=b.BRANCH_CODE AND u.DEPARTMENT_CODE=dep.DEPARTMENT_CODE
+                    AND u.SERVICE_STATE='ACTIVE'
+    LEFT JOIN PLACEMENT pl ON pl.UNIT_CODE=u.UNIT_CODE AND pl.VALID_FROM<=UTC_TIMESTAMP(6)
+                          AND (pl.ENDS_AT IS NULL OR pl.ENDS_AT>UTC_TIMESTAMP(6))
+    LEFT JOIN AFFILIATION a ON a.AFFILIATION_CODE=pl.AFFILIATION_CODE
+                           AND a.HOSPITAL_CODE=h.HOSPITAL_CODE AND a.DECISION='APPROVED'
+                           AND a.EFFECTIVE_FROM<=UTC_TIMESTAMP(6)
+                           AND (a.ENDS_AT IS NULL OR a.ENDS_AT>UTC_TIMESTAMP(6))
+    LEFT JOIN DOCTOR d ON d.PERSON_CODE=a.DOCTOR_CODE
+    LEFT JOIN DOCTOR_SPECIALTY ds ON ds.DOCTOR_CODE=d.PERSON_CODE
+    LEFT JOIN SPECIALTY sp ON sp.SPECIALTY_CODE=ds.SPECIALTY_CODE
+    WHERE h.STATE='ACTIVE'
+      AND (p_hospital_code IS NULL OR h.HOSPITAL_CODE=p_hospital_code)
+      AND (p_city IS NULL OR (b.BRANCH_CODE IS NOT NULL AND LOWER(b.CITY)=LOWER(p_city)))
+      AND (p_name IS NULL OR INSTR(LOWER(h.TITLE),LOWER(p_name))>0)
+    ORDER BY h.TITLE,b.TITLE,dep.TITLE,d.PROFESSIONAL_NAME,sp.TITLE;
+END$$
+
+CREATE PROCEDURE app_patient_bookings(p_actor VARCHAR(64),p_patient VARCHAR(64))
+SQL SECURITY DEFINER
+BEGIN
+  CALL require_patient_right(p_actor,p_patient,'READ');
+  SELECT t.SLOT_CODE AS slotId,d.PROFESSIONAL_NAME AS doctorName,
+         (SELECT GROUP_CONCAT(sp.TITLE ORDER BY sp.TITLE SEPARATOR ', ')
+            FROM DOCTOR_SPECIALTY ds JOIN SPECIALTY sp ON sp.SPECIALTY_CODE=ds.SPECIALTY_CODE
+            WHERE ds.DOCTOR_CODE=s.DOCTOR_CODE) AS specialty,
+         CASE WHEN s.MODE='ONLINE' THEN 'Online consultation'
+              ELSE COALESCE(pr.TITLE,b.TITLE) END AS clinicName,
+         CASE WHEN s.MODE='ONLINE' THEN NULL ELSE COALESCE(pr.CITY,b.CITY) END AS area,
+         s.MODE AS consultationMode,t.STARTS_AT AS startsAt,
+         a.BOOKING_REFERENCE AS reference,
+         CONCAT_WS(' ',patient.GIVEN_NAME,patient.FAMILY_NAME) AS attendeeName,
+         CAST(a.QUOTED_FEE AS CHAR) AS feePKR,LOWER(a.OUTCOME) AS status
+    FROM APPOINTMENT a JOIN SLOT t ON t.SLOT_CODE=a.SLOT_CODE
+    JOIN `SESSION` s ON s.SESSION_CODE=t.SESSION_CODE
+    JOIN DOCTOR d ON d.PERSON_CODE=s.DOCTOR_CODE
+    JOIN PERSON patient ON patient.PERSON_CODE=a.PATIENT_CODE
+    LEFT JOIN PRACTICE pr ON pr.PRACTICE_CODE=s.PRACTICE_CODE
+    LEFT JOIN PLACEMENT pl ON pl.PLACEMENT_CODE=s.PLACEMENT_CODE
+    LEFT JOIN UNIT u ON u.UNIT_CODE=pl.UNIT_CODE
+    LEFT JOIN BRANCH b ON b.BRANCH_CODE=u.BRANCH_CODE
+    WHERE a.PATIENT_CODE=p_patient
+    ORDER BY t.STARTS_AT DESC;
+END$$
+
+DELIMITER ;
