@@ -14,6 +14,8 @@
     "demo:seed": "node scripts/seed-demo.ts",
     "demo:reset": "node scripts/seed-demo.ts --reset",
     "db:mysql:check": "node --conditions=react-server scripts/mysql-check.ts",
+    "db:mysql:provision-demo-patient": "node --conditions=react-server scripts/provision-demo-patient.ts",
+    "db:mysql:patient-provisioning-smoke": "node --conditions=react-server scripts/mysql-patient-provisioning-smoke.ts",
     "db:mysql:booking-smoke": "node --conditions=react-server scripts/mysql-booking-smoke.ts",
     "db:mysql:patient-auth-smoke": "node --conditions=react-server scripts/mysql-patient-auth-smoke.ts",
     "db:mysql:patient-booking-smoke": "node --conditions=react-server scripts/mysql-patient-booking-smoke.ts",

@@ -18,7 +18,7 @@ opts = ['--no-login-paths', '--protocol=SOCKET', '--socket=' + str(root / 'mysql
         '--default-character-set=utf8mb4', '-BNr']
 owner = ['mysql', '--no-defaults', *opts, '-uroot']
 db = 'qa' + uuid.uuid4().hex
-prefix = db[:15]
+prefix = db[:12]
 
 
 def run(sql, client=owner, schema=db, failure=None):
@@ -58,13 +58,13 @@ app_support = app_support.replace(
 )
 run(app_support)
 run((qa / 'roles.sql').read_text().replace('SCHEMA_TOKEN', db).replace('PREFIX_TOKEN', prefix))
-expect('locked role accounts', run(f"SELECT COUNT(*) FROM mysql.user WHERE LEFT(User,15)='{prefix}' AND account_locked='Y'"), '6')
+expect('locked role accounts', run(f"SELECT COUNT(*) FROM mysql.user WHERE LEFT(User,12)='{prefix}' AND account_locked='Y'"), '7')
 expect('locked definer core procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
  WHERE routine_schema=DATABASE() AND routine_name NOT LIKE 'app_patient_%'
    AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
 expect('locked definer application procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
  WHERE routine_schema=DATABASE() AND routine_name LIKE 'app_patient_%'
-   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '6')
+   AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '7')
 expect('logical business relation inventory unchanged', run("""SELECT COUNT(*) FROM information_schema.tables
  WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name<>'APP_PATIENT_SESSION'"""), '43')
 
@@ -115,6 +115,8 @@ for role, (success, forbidden) in actions.items():
                 run("CALL resolve_change('QA-R','P01',1,'MAIN-2','QA-REPLACED')", client)
                 run('SELECT SLOT_CODE FROM v_open_slot LIMIT 1', client)
                 run("CALL released_visits('P01','P02')", client, failure='C08')
+                run("CALL app_patient_provision_demo(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)",
+                    client, failure='1370')
             if role == 'desk':
                 beds = run("CALL branch_beds('R01','B01')", client).splitlines()
                 expect('bed status', (len(beds), sum(int(b[-1]) for b in beds)), (5, 3))
@@ -157,6 +159,68 @@ for role, (success, forbidden) in actions.items():
             print('PASS', role, 'allowed workflow and', len(denied_calls), 'denied operations')
     finally:
         run('DROP USER ' + principal)
+
+provisioner_user = prefix + 'pv'
+patient_user = prefix + 'pt'
+provisioner_password = secrets.token_hex(32) + 'Aa1!'
+patient_password = secrets.token_hex(32) + 'Bb2!'
+provisioner_principal = "'" + provisioner_user + "'@'localhost'"
+patient_principal = "'" + patient_user + "'@'localhost'"
+run(f"CREATE USER {provisioner_principal} IDENTIFIED BY '{provisioner_password}'")
+run(f"GRANT '{prefix}_patient_provisioner' TO {provisioner_principal}; SET DEFAULT ROLE '{prefix}_patient_provisioner' TO {provisioner_principal}")
+run(f"CREATE USER {patient_principal} IDENTIFIED BY '{patient_password}'")
+run(f"GRANT '{prefix}_patient' TO {patient_principal}; SET DEFAULT ROLE '{prefix}_patient' TO {patient_principal}")
+try:
+    with tempfile.NamedTemporaryFile(mode='w', dir=root) as provisioner_file, \
+            tempfile.NamedTemporaryFile(mode='w', dir=root) as patient_file:
+        provisioner_file.write('[client]\npassword=' + provisioner_password + '\n')
+        provisioner_file.flush()
+        patient_file.write('[client]\npassword=' + patient_password + '\n')
+        patient_file.flush()
+        provisioner_client = ['mysql', '--defaults-file=' + provisioner_file.name, *opts, '-u' + provisioner_user]
+        patient_client = ['mysql', '--defaults-file=' + patient_file.name, *opts, '-u' + patient_user]
+        provisioner_denials = [
+            ("CALL app_patient_lookup_login('Sana.demo')", '1370'),
+            ("CALL app_patient_open_slots('Lahore',NULL,NULL,NULL,NULL)", '1370'),
+            ("CALL book_slot('QA-PV','MAIN-1','P01','P01','19.99')", '1370'),
+            ("SELECT CREDENTIAL_PROOF FROM ACCOUNT", '1142'),
+            ("SELECT * FROM APP_PATIENT_SESSION", '1142'),
+            ("SELECT * FROM PERSON", '1142'),
+            ("INSERT INTO PERSON(PERSON_CODE,GIVEN_NAME,FAMILY_NAME) VALUES('NO','No','Access')", '1142'),
+        ]
+        for sql, code in provisioner_denials:
+            run(sql, provisioner_client, failure=code)
+        env = os.environ.copy()
+        env.update({
+            'SWCARE_DB_DRIVER': 'mysql',
+            'SWCARE_MYSQL_SOCKET': str(root / 'mysql.sock'),
+            'SWCARE_MYSQL_DATABASE': db,
+            'SWCARE_MYSQL_PATIENT_USER': patient_user,
+            'SWCARE_MYSQL_PATIENT_PASSWORD': patient_password,
+            'SWCARE_MYSQL_PATIENT_PROVISIONER_USER': provisioner_user,
+            'SWCARE_MYSQL_PATIENT_PROVISIONER_PASSWORD': provisioner_password,
+            'SWCARE_PROVISIONING_SMOKE_DISPOSABLE': 'I_UNDERSTAND',
+            'SWCARE_PROVISIONING_SMOKE_LOGIN': 'swcare.provisioning.' + secrets.token_hex(8),
+        })
+        smoke = subprocess.run(
+            ['node', '--conditions=react-server', 'scripts/mysql-patient-provisioning-smoke.ts'],
+            cwd=qa.parents[2], env=env, capture_output=True, text=True, timeout=60)
+        if smoke.returncode or 'PASS fictional patient provisioning' not in smoke.stdout:
+            raise RuntimeError('Patient provisioning adapter smoke failed')
+        print(smoke.stdout.strip())
+        login = env['SWCARE_PROVISIONING_SMOKE_LOGIN']
+        expect('provisioned fictional person/patient/account', run(
+            f"SELECT COUNT(*) FROM PERSON p JOIN PATIENT pt ON pt.PERSON_CODE=p.PERSON_CODE "
+            f"JOIN ACCOUNT a ON a.PERSON_CODE=p.PERSON_CODE WHERE a.LOGIN='{login}'"), '1')
+        expect('duplicate login rolls back extra person rows', run(
+            "SELECT COUNT(*) FROM PERSON WHERE GIVEN_NAME='Fictional' AND FAMILY_NAME='Provisioning QA'"), '1')
+        expect('duplicate login leaves one patient subtype', run(
+            "SELECT COUNT(*) FROM PATIENT pt JOIN PERSON p ON p.PERSON_CODE=pt.PERSON_CODE "
+            "WHERE p.GIVEN_NAME='Fictional' AND p.FAMILY_NAME='Provisioning QA'"), '1')
+        print('PASS provisioner denied direct table/routine access', len(provisioner_denials), 'denials')
+finally:
+    run('DROP USER ' + patient_principal)
+    run('DROP USER ' + provisioner_principal)
 
 run((qa / 'volume.sql').read_text())
 expect('appointment volume', run('SELECT COUNT(*) FROM APPOINTMENT'), '966')

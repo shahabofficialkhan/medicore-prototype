@@ -1,7 +1,8 @@
 -- DBA template. Both tokens must be unique alphanumeric strings starting with a letter (no SQL wildcards).
 -- Use a fresh prefix per install. Stop at the first error. Never reuse existing roles.
 CREATE ROLE 'PREFIX_TOKEN_patient', 'PREFIX_TOKEN_doctor', 'PREFIX_TOKEN_desk',
-            'PREFIX_TOKEN_admin', 'PREFIX_TOKEN_migration';
+            'PREFIX_TOKEN_admin', 'PREFIX_TOKEN_migration',
+            'PREFIX_TOKEN_patient_provisioner';
 
 -- Bootstrap DDL only. Trigger creation may require a separate DBA on binary-logged servers.
 GRANT CREATE, ALTER, INDEX, REFERENCES, CREATE VIEW, SHOW VIEW, TRIGGER, CREATE ROUTINE,
@@ -18,6 +19,7 @@ GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.book_slot TO 'PREFIX_TOKEN_patient';
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.request_change TO 'PREFIX_TOKEN_patient';
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.resolve_change TO 'PREFIX_TOKEN_patient';
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.released_visits TO 'PREFIX_TOKEN_patient';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.app_patient_provision_demo TO 'PREFIX_TOKEN_patient_provisioner';
 
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.publish_session TO 'PREFIX_TOKEN_doctor';
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.block_doctor TO 'PREFIX_TOKEN_doctor';

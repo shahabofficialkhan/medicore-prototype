@@ -2,7 +2,7 @@ import "server-only";
 
 import { createPool } from "mysql2/promise";
 import type { Pool, PoolConnection, ProcedureCallPacket, RowDataPacket } from "mysql2/promise";
-import { readMysqlRuntimeConfig, runtimeDatabaseRoles, type RuntimeDatabaseRole } from "./mysql-config.ts";
+import { mysqlPoolRoles, readMysqlRuntimeConfig, type RuntimeDatabaseRole } from "./mysql-config.ts";
 import { readProcedureResultSets, type MysqlProcedureRow } from "./mysql-results.ts";
 import { requireUtcMysqlDateTime } from "./mysql-values.ts";
 
@@ -21,7 +21,8 @@ const proceduresByRole = {
   ],
   doctor: ["publish_session", "block_doctor", "start_visit", "complete_visit", "issue_rx", "amend_note", "amend_visit", "doctor_summary"],
   desk: ["branch_stays", "check_in", "admit_patient", "transfer_patient", "discharge_patient", "branch_beds"],
-  admin: ["add_hospital_preference", "hospital_overview"]
+  admin: ["add_hospital_preference", "hospital_overview"],
+  patient_provisioner: ["app_patient_provision_demo"]
 } as const satisfies Record<RuntimeDatabaseRole, readonly string[]>;
 
 type MysqlValue = string | number | bigint | Buffer | null;
@@ -212,9 +213,9 @@ export async function checkRuntimePool(role: RuntimeDatabaseRole): Promise<{
 }
 
 export async function closeRuntimePools(): Promise<void> {
-  const openPools = runtimeDatabaseRoles
+  const openPools = mysqlPoolRoles
     .map((role) => pools[role])
     .filter((pool): pool is Pool => pool !== undefined);
   await Promise.all(openPools.map((pool) => pool.end()));
-  for (const role of runtimeDatabaseRoles) delete pools[role];
+  for (const role of mysqlPoolRoles) delete pools[role];
 }

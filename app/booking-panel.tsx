@@ -2,7 +2,8 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { demoAreas, findDemoPractice } from "@/lib/demo-catalog";
+import { demoAreas, demoSpecialties, findDemoPractice } from "@/lib/demo-catalog";
+import { canRestoreMysqlAttempt, validMysqlBookingReceipt } from "@/lib/mysql-booking-receipt";
 import type { IntakeResponse } from "@/lib/intake";
 
 type Slot = {
@@ -52,7 +53,7 @@ const initialFilters: Filters = { area: "johar-town", date: "", after: "", speci
 const mysqlInitialFilters: Filters = { area: "lahore", date: "", after: "", specialty: "", doctorName: "" };
 const confirmationKey = "medicore-demo-confirmation";
 const appointmentsKey = "swcare-demo-appointments";
-const attemptKey = "medicore-demo-booking-attempt";
+const demoAttemptKey = "medicore-demo-booking-attempt";
 const searchKey = "medicore-demo-last-search";
 const slotPageSize = 12;
 
@@ -114,6 +115,15 @@ async function readResponse<T>(response: Response): Promise<T> {
 
 export function BookingPanel({ compact = false, mysqlMode = false, presetFilters, presetSlotId }: { compact?: boolean; mysqlMode?: boolean; presetFilters?: Partial<Filters>; presetSlotId?: string }) {
   const defaultFilters = mysqlMode ? mysqlInitialFilters : initialFilters;
+  const attemptKey = mysqlMode ? "swcare-mysql-booking-attempt" : demoAttemptKey;
+  function saveAttempt(attempt: BookingAttempt | null) {
+    writeSession(
+      attemptKey,
+      mysqlMode && attempt
+        ? { slotId: attempt.slotId, requestId: attempt.requestId, patientId: attempt.patientId, recovery: true }
+        : attempt
+    );
+  }
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotsTruncated, setSlotsTruncated] = useState(false);
@@ -159,26 +169,50 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     void fetch("/api/patient", { cache: "no-store" }).then((response) => response.json()).then((data) => {
       if (data.signedIn && data.profile) {
         setPatientProfile(data.profile as PatientProfile);
+        if (mysqlMode) {
+          const pending = readSession<BookingAttempt>(attemptKey);
+          if (pending && canRestoreMysqlAttempt(pending, data.profile.id)) {
+            setUnresolvedAttempt({
+              slotId: pending.slotId,
+              requestId: pending.requestId,
+              patientId: pending.patientId,
+              recovery: true
+            });
+            setNotice("An earlier booking needs verification. Select Retry booking to check its saved status.");
+          }
+        }
         const visits = (data.visits ?? []) as Array<Booking & { feePKR?: number | string | null }>;
         setUpcomingAppointments(visits.filter((visit) => visit.status === "confirmed" && Date.parse(visit.startsAt) >= Date.now()).map((visit) => ({ ...visit, consultationFeePKR: visit.consultationFeePKR ?? visit.feePKR ?? null })));
-      } else {
+      } else if (!mysqlMode) {
         if (!readSession<string>("swcare-guest-patient")) writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`);
         const guestAppointments = readSession<Booking[]>(appointmentsKey) ?? [];
         const savedBooking = readSession<Booking>(confirmationKey);
         const restored = guestAppointments.length ? guestAppointments : savedBooking ? [savedBooking] : [];
         setUpcomingAppointments(restored.filter((visit) => visit.status === "confirmed" && Date.parse(visit.startsAt) >= Date.now()));
       }
-    }).catch(() => { if (!readSession<string>("swcare-guest-patient")) writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`); }).finally(() => setProfileLoading(false));
-    const savedBooking = readSession<Booking>(confirmationKey);
-    if (savedBooking) setBooking(savedBooking);
+    }).catch(() => {
+      if (!mysqlMode && !readSession<string>("swcare-guest-patient")) {
+        writeSession("swcare-guest-patient", `guest-${crypto.randomUUID()}`);
+      }
+    }).finally(() => setProfileLoading(false));
+    if (!mysqlMode) {
+      const savedBooking = readSession<Booking>(confirmationKey);
+      if (savedBooking) setBooking(savedBooking);
+    }
 
-    const savedSearch = readSession<Filters>(searchKey);
+    const savedSearch = mysqlMode ? null : readSession<Filters>(searchKey);
     if (presetFilters && Object.keys(presetFilters).length) {
-      const seeded = { ...defaultFilters, ...(mysqlMode ? {} : presetFilters) };
+      const safePreset: Partial<Filters> = {};
+      if (!mysqlMode) {
+        for (const name of ["area", "date", "after", "specialty", "doctorName"] as const) {
+          if (typeof presetFilters[name] === "string") safePreset[name] = presetFilters[name];
+        }
+      }
+      const seeded = { ...defaultFilters, ...safePreset };
       lastSearch.current = seeded;
       setFilters(seeded);
-      writeSession(searchKey, seeded);
-      if (!mysqlMode && presetSlotId) {
+      if (!mysqlMode) writeSession(searchKey, seeded);
+      if (!mysqlMode && (presetSlotId || seeded.doctorName)) {
         void fetchSlots(seeded).catch(() => setNotice("That selected time is unavailable now. Search again for current options."));
       }
     } else if (savedSearch) {
@@ -186,7 +220,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
       setFilters(savedSearch);
     }
 
-    const savedAttempt = readSession<BookingAttempt>(attemptKey);
+    const savedAttempt = mysqlMode ? null : readSession<BookingAttempt>(attemptKey);
     if (savedAttempt) {
       setUnresolvedAttempt(savedAttempt);
       setNotice("You have an unconfirmed booking attempt. Select Retry booking to verify its status.");
@@ -218,7 +252,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
       presetSelectionPending.current = false;
     }
     lastSearch.current = savedSearch;
-    writeSession(searchKey, savedSearch);
+    if (!mysqlMode) writeSession(searchKey, savedSearch);
     return data.slots;
   }
 
@@ -229,6 +263,9 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     setNotice("");
     setConflictEmpty(false);
     setRefreshFailed(false);
+    setSlots(null);
+    setSelectedSlot(null);
+    setReviewing(false);
     try {
       await fetchSlots(mysqlMode ? { ...searchFilters, area: "lahore" } : searchFilters);
     } catch (error) {
@@ -249,12 +286,12 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
         ...previous.filter((item) => item.reference !== saved.reference && item.status === "confirmed" && Date.parse(item.startsAt) >= Date.now()),
         ...(upcoming ? [saved] : [])
       ];
-      if (!patientProfile) writeSession(appointmentsKey, next);
+      if (!mysqlMode && !patientProfile) writeSession(appointmentsKey, next);
       return next;
     });
     setAppointmentsListOpen(false);
     setReceiptBooking(saved);
-    setReceiptOpen(!upcoming);
+    setReceiptOpen(mysqlMode || !upcoming);
     setSelectedSlot(null);
     setGuest({ name: "", contact: "" });
     setAttendeeName(""); setAttendeeType("myself"); setReviewing(false); setIntakeMessage(""); setIntakeResult(null);
@@ -262,9 +299,9 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     setNotice(confirmed
       ? mysqlMode ? "Your appointment is saved. Open Appointments to view the receipt." : "Your demo appointment is saved. Open Appointments to view the receipt."
       : `This saved booking is currently ${statusLabel}. Open Appointments to view the receipt.`);
-    writeSession(confirmationKey, saved);
+    if (!mysqlMode) writeSession(confirmationKey, saved);
     setUnresolvedAttempt(null);
-    writeSession(attemptKey, null);
+    saveAttempt(null);
     setSlots((current) => current?.filter((slot) => slot.slotId !== slotId) ?? null);
     if (compact) {
       setChatDoctor(null);
@@ -300,6 +337,12 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
     });
     try {
       const saved = await readResponse<Booking>(response);
+      if (mysqlMode) {
+        if (!validMysqlBookingReceipt(saved, attempt.slotId, attempt.requestId)) {
+          throw new Error("The returned MySQL booking receipt did not match this saved request.");
+        }
+        return saved;
+      }
       return saved.status === "confirmed" && saved.reference ? saved : null;
     } catch (error) {
       if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") return null;
@@ -379,6 +422,10 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
 
   async function book(slotId: string, isRetry = false, guestDetails?: GuestDetails, attendee?: Attendee) {
     if (activeRequest.current) return;
+    if (mysqlMode && (!patientProfile || (unresolvedAttempt && unresolvedAttempt.patientId !== patientProfile.id))) {
+      setNotice("Sign in with the patient account that owns this booking attempt.");
+      return;
+    }
 
     // Requirement: Protect unresolved attempt from being silently replaced by a different slot selection.
     if (unresolvedAttempt && unresolvedAttempt.slotId !== slotId && !isRetry) {
@@ -418,7 +465,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
         specialty: selectedSlotForAttempt?.specialty ?? undefined
       };
     if (!retryAttempt) {
-      writeSession(attemptKey, attempt);
+        saveAttempt(attempt);
     }
 
     try {
@@ -436,7 +483,9 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
       });
 
       const saved = await readResponse<Booking>(response);
-      if (!saved.status || !saved.reference) {
+      if (mysqlMode
+        ? !validMysqlBookingReceipt(saved, attempt.slotId, attempt.requestId)
+        : !saved.status || !saved.reference) {
         throw new Error("Unexpected booking response");
       }
 
@@ -445,7 +494,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
       if (error instanceof ApiError && error.code === "SLOT_UNAVAILABLE") {
         setSelectedSlot(null);
         setUnresolvedAttempt(null);
-        writeSession(attemptKey, null);
+        saveAttempt(null);
         setSlots((current) => current?.filter((s) => s.slotId !== slotId) ?? null);
 
         const searchToRefresh = lastSearch.current ?? filters;
@@ -474,18 +523,18 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
             // Keep the recovery attempt available when its status cannot be verified.
           }
           setUnresolvedAttempt(attempt);
-          writeSession(attemptKey, attempt);
+          saveAttempt(attempt);
           setNotice("This request may have been saved with earlier details. Retry status or discard this attempt before choosing another time.");
           requestAnimationFrame(() => unresolvedHeading.current?.focus());
         } else {
           setUnresolvedAttempt(null);
-          writeSession(attemptKey, null);
+          saveAttempt(null);
           setNotice("This booking request expired. Choose an appointment again to continue.");
         }
       } else if (error instanceof ApiError && error.code === "BOOKING_NOT_FOUND") {
         const recoveryAttempt = { ...attempt, recovery: true };
         setUnresolvedAttempt(recoveryAttempt);
-        writeSession(attemptKey, recoveryAttempt);
+        saveAttempt(recoveryAttempt);
         const originalSearch = attempt.searchFilters ?? lastSearch.current ?? filters;
         const searchToRecover = {
           ...originalSearch,
@@ -522,17 +571,17 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
       } else if (error instanceof ApiError && error.code === "INVALID_INPUT") {
         if (attempt.recovery) {
           setUnresolvedAttempt(attempt);
-          writeSession(attemptKey, attempt);
+          saveAttempt(attempt);
         } else {
           setUnresolvedAttempt(null);
-          writeSession(attemptKey, null);
+          saveAttempt(null);
         }
         setNotice(mysqlMode
           ? "The booking request was invalid. Select an available slot and try again."
           : "Please correct your guest name and phone number or email, then confirm again.");
       } else {
         setUnresolvedAttempt(attempt);
-        writeSession(attemptKey, attempt);
+        saveAttempt(attempt);
         setNotice("SWCare could not verify whether your booking was saved. Retry to check its status.");
         requestAnimationFrame(() => unresolvedHeading.current?.focus());
       }
@@ -594,7 +643,7 @@ export function BookingPanel({ compact = false, mysqlMode = false, presetFilters
 
   function discardAttempt() {
     setUnresolvedAttempt(null);
-    writeSession(attemptKey, null);
+    saveAttempt(null);
     setNotice("Previous booking attempt discarded. You can now select another appointment.");
   }
 

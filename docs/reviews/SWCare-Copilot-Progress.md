@@ -1,5 +1,83 @@
 # SWCare Copilot implementation progress
 
+## Phase 2 · Approved patient provisioning checkpoint
+
+- **Branch:** `feature/swcare-final-application`
+- **Latest committed checkpoint:** `00d30e569b7ca1d7fb3762ccc9eac5bedecd0940`; this work remains local and uncommitted.
+- **Application PR:** [#22 — draft MySQL application integration](https://github.com/shahabofficialkhan/medicore-prototype/pull/22).
+- **Independent PR:** [#23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23), head `767858290ecaeffb4f629b510af3022e037f2aba`, still open and mergeable. It was inspected, not merged.
+- The user approved this patient-provisioning scope only. Staff authentication and other new database permissions remain unapproved.
+
+### Completed implementation
+
+- Added definer routine `app_patient_provision_demo`. It validates the fixed Argon2id proof shape and required identity fields, then inserts `PERSON`, `PATIENT`, and active `PATIENT` `ACCOUNT` rows in one transaction. The schema's unique login key prevents duplicate accounts; failed inserts roll back.
+- Granted the locked, non-login owner only the additional inserts needed for those three tables. Added `PREFIX_TOKEN_patient_provisioner`, granted **only** `EXECUTE` on the provisioning routine, and added a dedicated allowlisted `patient_provisioner` pool. The pool is separate from the four web runtime pools and is not included in the normal MySQL health check.
+- Added an interactive local CLI. It accepts fictional profile details, prompts for and confirms an un-echoed password, hashes it with the existing Argon2id profile, and never saves or prints the plaintext password. No HTTP registration endpoint was added; patient self-registration remains disabled.
+- Extended the disposable QA harness to verify the execute-only boundary, successful provisioning, Argon2id proof verification through ordinary patient login lookup, duplicate-login rollback, unchanged 43-relation inventory, and restored routines.
+- Updated the QA instructions and database README with the private, owner-only environment-file invocation. No credentials were committed.
+
+### Changed files
+
+- Provisioning and runtime: [application routines](../../database/mysql/qa/application_support.sql), [locked-owner grants](../../database/mysql/qa/owner.sql), [runtime roles](../../database/mysql/qa/roles.sql), [QA installer](../../database/mysql/qa/access.py), [MySQL config](../../lib/mysql-config.ts), [MySQL client](../../lib/mysql-client.ts), [provisioning adapter](../../lib/mysql-patient-provisioning.ts), [interactive CLI](../../scripts/provision-demo-patient.ts), [QA smoke](../../scripts/mysql-patient-provisioning-smoke.ts), and [package scripts](../../package.json).
+- Verification and instructions: [provisioning tests](../../tests/mysql-patient-provisioning.test.ts), [MySQL role tests](../../tests/mysql-config.test.ts), [QA instructions](../../database/mysql/qa/README.md), [database decisions](../../database/mysql/README.md), and [.env.example](../../.env.example).
+- The preceding local directory/recovery checkpoint and its files are recorded below. The pre-existing unstaged [CSS change](../../app/globals.css) remains untouched and excluded.
+
+### Tests actually executed
+
+- `npm test` — **58/58 passed**.
+- `npm exec -- tsc --noEmit` — passed.
+- `npm run build` — passed with Next.js 16.4.6.
+- `git diff --check` — passed.
+- `python3 database/mysql/qa/access.py <fresh QA sandbox> <fresh restore sandbox>` — passed on two isolated MySQL 26.7.0 instances. The suite verified 28 core procedures, seven app procedures, seven views, 26 triggers, the unchanged 43 logical relations, all existing role checks, successful proof lookup, duplicate transaction rollback, provisioner denials, and restore. Both sandboxes were stopped and removed. This run used fictional test data only.
+- The interactive terminal prompt was not run against a developer-configured MySQL account. No public deployment or responsive-browser test was run.
+
+### Remaining work and blockers
+
+- Doctor/hospital directories remain demo-only; no live MySQL directory query or online/additional-city search is implemented.
+- Doctor, administrator, and receptionist authentication, scoped dashboards, and connected OPD/IPD workflows remain unimplemented.
+- Patient self-registration stays disabled. The new provisioner is a local CLI only and must not be configured in the web-server environment.
+- No commit, push, PR update, merge, or deployment occurred in this checkpoint.
+
+**Exact next action:** seek approval for a separate, read-only MySQL doctor/hospital directory procedure and patient-role `EXECUTE` grants before implementing live directory queries.
+
+## Phase 2 · PR reconciliation and directory safety checkpoint
+
+- **Branch:** `feature/swcare-final-application`
+- **Latest committed checkpoint:** `00d30e569b7ca1d7fb3762ccc9eac5bedecd0940`
+- **Application PR:** [#22 — draft MySQL application integration](https://github.com/shahabofficialkhan/medicore-prototype/pull/22); no changes from this checkpoint are committed or pushed.
+- **Independent PR:** [#23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23), head `767858290ecaeffb4f629b510af3022e037f2aba`, currently open and GitHub reports `MERGEABLE` against the application branch. It was inspected/fetched for comparison only; it was not merged.
+
+### Completed implementation
+
+- Reused the safe portions of PR #23's conventional doctor/hospital search and manual-booking entry path. Demo directory routes and static provider/facility profiles now render only when `SWCARE_DB_DRIVER=sqlite` outside production; MySQL mode clearly says live profiles are not implemented rather than showing fabricated records.
+- Added doctor name, specialty, area, and supported-mode filters for the local fictional directory. Removed fabricated doctor fee, experience, and qualification claims from demo profiles. Doctor time selection now offers only returned open slots, clears stale slot selections on date changes, and carries the chosen slot ID into booking.
+- Made conventional search visible before optional AI assistance in the booking panel. Kept MySQL search separate from demo search and persisted MySQL recovery attempts under a patient-bound, minimal session-storage key; validate recovered receipts against their slot and request reference.
+- Added strict decoders and presentation-only panels for PR #23's hospital overview and branch bed capacity. These are **not** connected to authenticated MySQL routes and do not provide authorization.
+- Preserved the pre-existing unstaged `app/globals.css` user change; it is not part of this integration.
+
+### Changed files
+
+- Patient/search UI: [patient page](../../app/patient/page.tsx), [booking panel](../../app/booking-panel.tsx), [doctor directory](../../app/doctors/page.tsx), [doctor profile](../../app/doctors/%5Bslug%5D/page.tsx), [time picker](../../app/doctors/%5Bslug%5D/time-picker.tsx), and [hospital directory](../../app/hospitals/page.tsx).
+- Search and booking validation: [directory search](../../lib/directory-search.ts), [MySQL receipt validation](../../lib/mysql-booking-receipt.ts), [directory tests](../../tests/directory-search.test.ts), and [receipt tests](../../tests/mysql-booking-receipt.test.ts).
+- Report presentation: [hospital reporting decoder](../../lib/hospital-reporting.ts), [read-only panels](../../app/workspace/hospital-reporting/panels.tsx), [panel styles](../../app/workspace/hospital-reporting/panels.module.css), and [report tests](../../tests/hospital-reporting.test.ts).
+
+### Tests actually executed
+
+- `npm test` — **53/53 passed**.
+- `npm exec -- tsc --noEmit` — passed.
+- `npm run build` — passed with Next.js 16.4.6.
+- `git diff --check` — passed.
+- No MySQL server/route smoke, provisioning, staff authentication, hospital authorization, or responsive-browser test was run for this local checkpoint. Prior MySQL booking evidence remains in the preceding checkpoint and is not new verification of these UI changes.
+
+### Remaining work and blockers
+
+- Patient demo-account provisioning remains blocked pending approval of a narrowly scoped routine and provisioner role; public self-registration stays disabled.
+- MySQL doctor/hospital directory queries, additional cities/modes, staff login/session authorization, doctor/admin/reception dashboards, and connected OPD/IPD workflows remain unimplemented.
+- Reporting panels remain presentation-only, and MySQL mode continues to expose only the existing patient search/booking workflow.
+- Current changes are local and uncommitted. No PR was merged and no deployment was attempted.
+
+**Exact next action:** obtain approval for the proposed local-only, fictional patient provisioning mechanism before adding any provisioning routine or permission; keep all new security-sensitive database access blocked until approved.
+
 ## 14 December 2026 · MySQL patient booking checkpoint
 
 - **Branch:** `feature/swcare-final-application`

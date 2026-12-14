@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readMysqlRuntimeConfig, type RuntimeDatabaseRole } from "../lib/mysql-config.ts";
+import { callRuntimeProcedure } from "../lib/mysql-client.ts";
 import { readProcedureResultSets } from "../lib/mysql-results.ts";
 import { requireSqliteDriver } from "../lib/database-mode.ts";
 import { formatUtcMysqlDateTimeIso, requireUtcMysqlDateTime } from "../lib/mysql-values.ts";
@@ -55,6 +56,24 @@ test("accepts only a private socket and a safe isolated schema name", () => {
   assert.throws(
     () => readMysqlRuntimeConfig("patient", { ...config, SWCARE_MYSQL_SOCKET: "localhost:3306" }),
     /absolute private-socket path/
+  );
+
+  assert.deepEqual(readMysqlRuntimeConfig("patient_provisioner", environment("patient_provisioner")), {
+    socketPath: "/tmp/swcare.test/mysql.sock",
+    database: "swcare_demo_test",
+    user: "restricted_user",
+    password: "fictional-test-secret"
+  });
+});
+
+test("the provisioner pool can execute only its approved provisioning routine", async () => {
+  await assert.rejects(
+    callRuntimeProcedure("patient_provisioner", "app_patient_lookup_login", ["Fictional.Patient"]),
+    /not granted to the patient_provisioner runtime pool/
+  );
+  await assert.rejects(
+    callRuntimeProcedure("patient", "app_patient_provision_demo", []),
+    /not granted to the patient runtime pool/
   );
 });
 

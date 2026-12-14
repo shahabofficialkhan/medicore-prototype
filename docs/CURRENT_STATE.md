@@ -1,5 +1,25 @@
 # Current state
 
+## Phase 2 · Patient demo provisioning checkpoint (local/uncommitted)
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Independent implementation PR #23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23)
+
+The approved local-only patient provisioning path now uses `app_patient_provision_demo`: one atomic insert across `PERSON`, `PATIENT`, and `ACCOUNT`, with the existing fixed Argon2id proof format and unique login constraint. The locked owner has only the required insert rights; a separate `patient_provisioner` MySQL identity can execute only that routine. The interactive CLI prompts for the password without echo and stores no plaintext. It is not an HTTP endpoint, and public self-registration remains disabled.
+
+Verification: `npm test` passed 58/58; TypeScript check, Next.js 16.4.6 production build, and `git diff --check` passed. The restricted QA/restore suite passed on two fresh private MySQL 26.7.0 sandboxes, including proof lookup, duplicate-login rollback, direct-table denial, and the unchanged 43 logical relations. Both sandboxes were stopped and removed. The interactive CLI has not been run with developer credentials. No deployment, commit, push, or merge occurred; the original unstaged `app/globals.css` edit is preserved.
+
+**Next action** — request approval for narrowly scoped read-only doctor/hospital directory routines and patient-role `EXECUTE` grants; live MySQL directories remain unavailable until then.
+
+## Phase 2 · Local integration checkpoint (uncommitted)
+
+[Progress log](reviews/SWCare-Copilot-Progress.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Independent implementation PR #23](https://github.com/shahabofficialkhan/medicore-prototype/pull/23)
+
+The local worktree selectively adopts PR #23's conventional search/manual booking presentation and safe demo gating; PR #23 remains open and mergeable, and was not merged. Fictional provider/facility directories are restricted to the non-production SQLite demo. MySQL pages do not present those fixtures as live records. Removed unsupported demo-profile fee, experience and qualification claims, and fixed stale slot selection during date changes. MySQL booking recovery now uses patient-bound minimal session storage and validates restored receipts. Reusable hospital overview/bed panels and decoders are presentation-only, not connected to authenticated MySQL routes.
+
+Verification on this worktree: `npm test` passed 53/53; `npm exec -- tsc --noEmit`, `npm run build` (Next.js 16.4.6), and `git diff --check` passed. No MySQL smoke or responsive-browser test was run for these changes. The patient account-provisioning and all staff/dashboard/OPD/IPD work remain unimplemented; self-registration remains disabled. No commit, push, merge, or deployment occurred. The pre-existing unstaged `app/globals.css` edit is preserved.
+
+**Next action** — obtain explicit approval for the narrowly scoped, local-only fictional patient-provisioning routine and execute-only provisioner role before implementing any new database permission or routine.
+
 ## 14 December 2026 · MySQL patient booking checkpoint
 
 [Copilot progress log](reviews/SWCare-Copilot-Progress.md) · [API contract](API_CONTRACT.md) · [Draft application PR #22](https://github.com/shahabofficialkhan/medicore-prototype/pull/22) · [Pinned QA assessment](reviews/SWCare-Final-Quality-Assurance.md)

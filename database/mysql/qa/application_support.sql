@@ -70,6 +70,56 @@ BEGIN
   DELETE FROM APP_PATIENT_SESSION WHERE TOKEN_HASH=p_token_hash;
 END$$
 
+CREATE PROCEDURE app_patient_provision_demo(
+  p_person_code VARCHAR(64),
+  p_account_code VARCHAR(64),
+  p_login VARCHAR(320),
+  p_credential_proof VARBINARY(512),
+  p_given_name VARCHAR(255),
+  p_family_name VARCHAR(255),
+  p_contact_email VARCHAR(320),
+  p_contact_phone VARCHAR(40),
+  p_street VARCHAR(512),
+  p_city VARCHAR(255),
+  p_postal_details VARCHAR(255),
+  p_birth_date DATE,
+  p_gender VARCHAR(100))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  IF p_person_code IS NULL OR CHAR_LENGTH(TRIM(p_person_code))=0
+     OR p_account_code IS NULL OR CHAR_LENGTH(TRIM(p_account_code))=0
+     OR p_login IS NULL OR CHAR_LENGTH(p_login)=0 OR p_login<>TRIM(p_login)
+     OR p_given_name IS NULL OR CHAR_LENGTH(TRIM(p_given_name))=0
+     OR p_given_name<>TRIM(p_given_name)
+     OR p_family_name IS NULL OR CHAR_LENGTH(TRIM(p_family_name))=0
+     OR p_family_name<>TRIM(p_family_name)
+     OR p_birth_date IS NULL
+     OR p_credential_proof IS NULL OR OCTET_LENGTH(p_credential_proof)<>97
+     OR LEFT(p_credential_proof,OCTET_LENGTH(_binary'$argon2id$v=19$m=19456,t=2,p=1$'))
+        <>_binary'$argon2id$v=19$m=19456,t=2,p=1$'
+     OR NOT REGEXP_LIKE(CONVERT(SUBSTRING(p_credential_proof,32,22) USING ascii),
+                        '^[A-Za-z0-9+/]{21}[AQgw]$','c')
+     OR SUBSTRING(p_credential_proof,54,1)<>_binary'$'
+     OR NOT REGEXP_LIKE(CONVERT(SUBSTRING(p_credential_proof,55,43) USING ascii),
+                        '^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$','c')
+  THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Invalid fictional patient provisioning input'; END IF;
+
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  INSERT INTO PERSON(PERSON_CODE,GIVEN_NAME,FAMILY_NAME,CONTACT_EMAIL,CONTACT_PHONE,
+                     STREET,CITY,POSTAL_DETAILS)
+    VALUES(p_person_code,p_given_name,p_family_name,p_contact_email,p_contact_phone,
+           p_street,p_city,p_postal_details);
+  INSERT INTO PATIENT(PERSON_CODE,BIRTH_DATE,GENDER)
+    VALUES(p_person_code,p_birth_date,p_gender);
+  INSERT INTO ACCOUNT(ACCOUNT_CODE,LOGIN,CREDENTIAL_PROOF,LOGIN_PURPOSE,ACCOUNT_STATE,PERSON_CODE)
+    VALUES(p_account_code,p_login,p_credential_proof,'PATIENT','ACTIVE',p_person_code);
+  COMMIT;
+  SELECT p_person_code AS patientId,p_account_code AS accountId;
+END$$
+
 CREATE PROCEDURE app_patient_open_slots(
   p_city VARCHAR(255),
   p_date DATE,
