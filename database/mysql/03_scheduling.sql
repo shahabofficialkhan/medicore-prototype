@@ -26,15 +26,11 @@ BEGIN
   IF found_id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C10 duty denied'; END IF;
 END$$
 
--- FR-37. Add one preference and its audit event together. No cross-hospital editor.
-CREATE PROCEDURE add_hospital_preference(
-  p_staff VARCHAR(64), p_hospital VARCHAR(64), p_event VARCHAR(64), p_value VARCHAR(255))
+-- Internal guard shared by settings and hospital reporting.
+CREATE PROCEDURE require_hospital_admin(p_staff VARCHAR(64),p_hospital VARCHAR(64))
 SQL SECURITY DEFINER
 BEGIN
   DECLARE duty_id VARCHAR(64);
-  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
-  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
-  START TRANSACTION;
   CALL require_actor(p_staff,'STAFF');
   SELECT d.DUTY_CODE INTO duty_id FROM STAFF_DUTY d JOIN HOSPITAL h USING(HOSPITAL_CODE)
     WHERE d.STAFF_CODE=p_staff AND d.HOSPITAL_CODE=p_hospital AND h.STATE='ACTIVE'
@@ -42,6 +38,17 @@ BEGIN
       AND d.VALID_FROM<=UTC_TIMESTAMP(6) AND (d.ENDS_AT IS NULL OR d.ENDS_AT>UTC_TIMESTAMP(6))
     ORDER BY d.DUTY_CODE LIMIT 1 FOR SHARE;
   IF duty_id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='C10 hospital admin required'; END IF;
+END$$
+
+-- FR-37. Add one preference and its audit event together. No cross-hospital editor.
+CREATE PROCEDURE add_hospital_preference(
+  p_staff VARCHAR(64), p_hospital VARCHAR(64), p_event VARCHAR(64), p_value VARCHAR(255))
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  CALL require_hospital_admin(p_staff,p_hospital);
   INSERT INTO HOSPITAL_PREFERENCE(HOSPITAL_CODE,PREFERENCE) VALUES(p_hospital,p_value);
   INSERT INTO HOSPITAL_SETTING_HISTORY(SETTING_EVENT_CODE,HOSPITAL_CODE,CHANGED_PREFERENCE,EDITOR,CHANGED_AT)
     VALUES(p_event,p_hospital,p_value,p_staff,UTC_TIMESTAMP(6));

@@ -109,6 +109,6 @@ PASS deactivation hides slots
 PASS retains history
 PASS C39 private server restart, all 43 tables
 PASS restored triggers 26
-PASS restored routines 25
+PASS restored routines 28
 PASS restored views 7
 PASS C39 new-schema restore, identical 43 counts and content digest

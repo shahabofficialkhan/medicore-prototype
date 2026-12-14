@@ -52,7 +52,7 @@ for i in range(1, 7):
 run((qa / 'roles.sql').read_text().replace('SCHEMA_TOKEN', db).replace('PREFIX_TOKEN', prefix))
 expect('locked role accounts', run(f"SELECT COUNT(*) FROM mysql.user WHERE LEFT(User,15)='{prefix}' AND account_locked='Y'"), '6')
 expect('locked definer procedures', run(f"""SELECT COUNT(*) FROM information_schema.routines
- WHERE routine_schema=DATABASE() AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '25')
+ WHERE routine_schema=DATABASE() AND security_type='DEFINER' AND definer='{prefix}_owner@%'"""), '28')
 
 for obj, total in [('trigger', '26'), ('view', '7')]:
     scope = 'table' if obj == 'view' else obj
@@ -82,6 +82,9 @@ for role, (success, forbidden) in actions.items():
                 run('SELECT SLOT_CODE FROM v_open_slot LIMIT 1', client)
                 run("CALL released_visits('P01','P02')", client, failure='C08')
             if role == 'desk':
+                beds = run("CALL branch_beds('R01','B01')", client).splitlines()
+                expect('bed status', (len(beds), sum(int(b[-1]) for b in beds)), (5, 3))
+                run("CALL branch_beds('R01','B02')", client, failure='C10')
                 history = run("CALL branch_stays('R01','B01','P01')", client)
                 expect('scoped stay history', (history.count('STAY1'), 'STAY2' in history), (3, False))
                 run("CALL branch_stays('R01','B02','P01')", client, failure='C10')
@@ -95,6 +98,12 @@ for role, (success, forbidden) in actions.items():
                 run("UPDATE HOSPITAL SET STATE='ACTIVE'")
                 print('PASS inactive hospital denied')
             if role == 'admin':
+                report = "CALL hospital_overview('A01','H01','2025-05-11 19:00','2025-05-12 19:00')"
+                expect('dashboard no specialty multiplication', run(report, client), '2\t1\t1\t1\t0\t3\t1\t0')
+                run(report.replace('H01','H02'), client, failure='C10')
+                run(report.replace('A01','R01'), client, failure='C10')
+                run("CALL check_in('BK3','R01')")
+                expect('dashboard waiting after arrival', run(report, client).split()[-1], '1')
                 run("CALL add_hospital_preference('R01','H01','X','No')", client, failure='C10')
                 run("CALL add_hospital_preference('A01','H01','QA3','Rollback')", client, failure='1062')
                 expect('settings audit atomic', run("SELECT COUNT(*) FROM HOSPITAL_PREFERENCE WHERE PREFERENCE='Rollback'"), '0')
@@ -126,6 +135,15 @@ plans = run(workload)
 availability = run(workload.split(';')[0])
 expect('availability uses live-state key on skewed fixture', 'ix_outcome_slot' in availability, True)
 print('PASS EXPLAIN ANALYZE workload executed')
+# Inspect the actual report statements too, substituting only fixed lab literals.
+reports = (qa.parent / '06_reports.sql').read_text()
+for routine, parameter, value in [('branch_beds', 'p_branch', "'B01'"),
+                                  ('hospital_overview', 'p_hospital', "'H01'")]:
+    body = reports.split('CREATE PROCEDURE ' + routine + '(', 1)[1]
+    statement = body[body.index('  SELECT'):].split(';', 1)[0].replace(parameter, value)
+    statement = statement.replace('>=lo', ">='2025-05-11 19:00'").replace('<hi', "<'2025-05-12 19:00'")
+    plan = run('EXPLAIN ANALYZE ' + statement)
+    print('PASS', routine, 'plan executed', 'using slot range' if 'ix_slot' in plan else 'without slot range')
 
 if len(sys.argv) == 3:
     target = Path(sys.argv[2]).resolve()

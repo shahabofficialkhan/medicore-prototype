@@ -4,11 +4,14 @@ PASS locked definer procedures
 PASS locked definer trigger
 PASS locked definer view
 PASS patient allowed workflow and six denied operations
+PASS bed status
 PASS scoped stay history
 PASS inactive hospital denied
 PASS desk allowed workflow and six denied operations
 PASS private note amendment
 PASS doctor allowed workflow and six denied operations
+PASS dashboard no specialty multiplication
+PASS dashboard waiting after arrival
 PASS settings audit atomic
 PASS admin allowed workflow and six denied operations
 PASS appointment volume
@@ -18,6 +21,8 @@ PASS summary agrees with ranked view 2024-04-01
 PASS summary agrees with ranked view 2025-05-13
 PASS availability uses live-state key on skewed fixture
 PASS EXPLAIN ANALYZE workload executed
+PASS branch_beds plan executed without slot range
+PASS hospital_overview plan executed using slot range
 PASS separate restore server
 PASS separate restore booking references
 PASS separate restore patients

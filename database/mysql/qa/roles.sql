@@ -30,3 +30,5 @@ GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.discharge_patient TO 'PREFIX_TOKEN_desk'
 
 GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.add_hospital_preference TO 'PREFIX_TOKEN_admin';
 -- Intentionally no grants on record_receipt, helpers, raw clinical views or tables.
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.branch_beds TO 'PREFIX_TOKEN_desk';
+GRANT EXECUTE ON PROCEDURE SCHEMA_TOKEN.hospital_overview TO 'PREFIX_TOKEN_admin';
