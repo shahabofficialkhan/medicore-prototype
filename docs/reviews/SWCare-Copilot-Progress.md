@@ -36,7 +36,7 @@
 - Doctor/hospital directories remain demo-only; no live MySQL directory query or online/additional-city search is implemented.
 - Doctor, administrator, and receptionist authentication, scoped dashboards, and connected OPD/IPD workflows remain unimplemented.
 - Patient self-registration stays disabled. The new provisioner is a local CLI only and must not be configured in the web-server environment.
-- Commit `3bf8359` is prepared for draft PR #22. No merge or deployment occurred.
+- Implementation commit `3bf8359` and the progress-document checkpoint were pushed to draft PR #22. No merge or deployment occurred.
 
 **Exact next action:** seek approval for a separate, read-only MySQL doctor/hospital directory procedure and patient-role `EXECUTE` grants before implementing live directory queries.
 
