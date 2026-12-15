@@ -1,5 +1,33 @@
 # SWCare Copilot implementation progress
 
+## Final local integration and owner-testing checkpoint · 14 December 2026
+
+- **Integration branch:** `feature/swcare-submission-ready`, isolated worktree based on verified app head `1396809225b3dae8bdb77dbcbb2f106df5cf2fdd`.
+- **Local runbook commit:** `e0624b7cc9f40a81a9a1efd54536692a51a52618`. Final handoff and this progress update are in the next documentation checkpoint.
+- **Draft PR target:** [#26](https://github.com/shahabofficialkhan/medicore-prototype/pull/26); no merge or deployment.
+- **Running local URL:** `http://127.0.0.1:3410/patient` against a fresh private MySQL 26.7 sandbox with networking disabled. Private environment files and fictional login details are under `/tmp/swcare-demo-private/`, mode `0600`; none are in Git.
+
+### Completed and verified in this sprint
+
+- Installed the frozen MySQL schema, reviewed application procedures and restricted patient/doctor/desk/admin roles on the private sandbox; created a separate execute-only patient provisioner identity. Provisioned one fictional patient through the approved hidden-password CLI.
+- Manually tested in the browser against MySQL: patient sign-in; live doctor/hospital directories and doctor/hospital profiles; actual future Lahore slot search; slot selection and transaction-backed confirmation; appointment history after navigating/reloading; same-reference retry and status-only receipt recovery. A new request for the committed slot returned `409 SLOT_UNAVAILABLE`.
+- Independently queried MySQL and confirmed exactly one matching committed appointment for the fictional patient, with the recorded doctor and slot. The booking carried no fabricated fee.
+- Captured a browser screenshot of the saved appointment history in this session; it is not committed.
+- `npm test` — **62/62 passed**; `npm exec -- tsc --noEmit` — passed; `npm run build` — passed on Next.js 16.4.6.
+- `python3 database/mysql/verify.py <private demo sandbox>` — passed mapping and DB integrity/business-rule checks: 249 attributes, 53 keys, 71 FK groups, 43 InnoDB business relations and all 31 declared checks.
+- `python3 database/mysql/qa/access.py <private QA sandbox> <private restore sandbox>` — passed restricted grants/denials, all directory and patient booking route smokes, provisioning duplicate rollback, concurrent slot protection, replay, report checks and independent restore.
+- Runbook: [SWCare-Local-Demo-Runbook.md](SWCare-Local-Demo-Runbook.md). Full final limitations/evidence: [SWCare-Final-Application-Handoff.md](SWCare-Final-Application-Handoff.md).
+
+### Team integration review and remaining limitations
+
+- Codex PR #24 at head `94ff87369d0731fe88008badb93b01beef31c7e6` differs from the app base only by an early staff API contract document. It does not contain staff SQL procedures/grants or executable staff routes, so it was not integrated as working functionality.
+- Antigravity PR #25 at head `3cc7799f3263656065aac71d1fd74b1c00891222` adds workspace UI, CSS, a frontend staff client, and client tests, but no matching `/api/staff/*` route handlers or database procedures. Its current staff calls have no backend, so this incomplete branch was reviewed but not integrated or enabled.
+- MySQL staff authentication, receptionist check-in, treating-doctor completion, hospital reports through authenticated scope, staff dashboards and OPD/IPD workflows remain disabled/unimplemented. Patient self-registration stays disabled. No actual MySQL browser E2E for staff, public deployment or external infrastructure was performed.
+- The original `app/globals.css` edit remains untouched in the original worktree and is not included in this branch.
+- Temporary QA and restore sandboxes are disposable; only the named demo sandbox is intended to remain running for owner testing.
+
+**Next action:** owner tests the private local URL using the credentials file. Continue staff workflows only after their authentication, scope, procedure and authorization contracts are complete and reviewed.
+
 ## Phase 2 · Live MySQL patient discovery and booking checkpoint
 
 - **Branch:** `feature/swcare-final-application`
